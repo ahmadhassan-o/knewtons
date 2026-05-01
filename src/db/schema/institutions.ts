@@ -4,13 +4,6 @@ import { pgTable, text, timestamp, jsonb, pgEnum } from "drizzle-orm/pg-core";
 import { createId } from "@paralleldrive/cuid2";
 import { subscriptionStatusEnum } from "./billing";
 
-export const institutionPlanEnum = pgEnum("institution_plan", [
-  "free",
-  "starter",
-  "pro",
-  "enterprise",
-]);
-
 export const institutionStatusEnum = pgEnum("institution_status", [
   "active",
   "suspended",
@@ -22,7 +15,6 @@ export const institutions = pgTable("institutions", {
   name: text("name").notNull(),
   customDomain: text("custom_domain").unique(),
   customDomainVerifiedAt: timestamp("custom_domain_verified_at", { withTimezone: true }),
-  plan: institutionPlanEnum("plan").notNull().default("free"),
   status: institutionStatusEnum("status").notNull().default("active"),
   // Denormalised mirrors of subscriptions.status / trial_ends_at so middleware
   // can gate access without a join. Application code (tRPC procedures) keeps

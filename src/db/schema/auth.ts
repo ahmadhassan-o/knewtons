@@ -23,6 +23,13 @@ export const sessions = pgTable("sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
+  // Impersonation metadata. Set when a platform admin "views as" a tenant; the
+  // session row stays the same (admin's user remains signed in) but the tRPC
+  // context and (app) shell honour these fields to scope data + show a banner.
+  // `impersonationExpiresAt` lets us bound impersonation independently of the
+  // session itself (the spec asks for 1 hour).
+  impersonatedInstitutionId: text("impersonated_institution_id"),
+  impersonationExpiresAt: timestamp("impersonation_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

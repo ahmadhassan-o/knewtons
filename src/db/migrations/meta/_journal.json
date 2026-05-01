@@ -15,6 +15,13 @@
       "when": 1777639729293,
       "tag": "0001_perpetual_raza",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1777640381807,
+      "tag": "0002_melted_harrier",
+      "breakpoints": true
     }
   ]
 }
