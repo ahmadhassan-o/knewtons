@@ -1,10 +1,9 @@
-// Public landing page. Moss & Oat palette, sans-serif throughout, Framer Motion
-// for the orchestrated reveals (page enter, scroll-triggered fade-ups, list
-// staggers). Marked client because Framer's motion.* components require it;
+// Public landing page. Moss & Oat palette, Poppins throughout, Framer Motion
+// for orchestrated reveals. Marked client because Framer's motion.* needs it;
 // Next.js still prerenders the static markup at build time.
 "use client";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   Receipt,
@@ -15,13 +14,19 @@ import {
   BookOpen,
   Library,
   Check,
-  ChevronDown,
+  Star,
+  ChevronRight,
 } from "lucide-react";
+import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { SiteHeader } from "@/components/marketing/site-header";
-import { DashboardIllustration } from "@/components/marketing/dashboard-illustration";
-import { Counter } from "@/components/marketing/counter";
+import { DashboardMockup } from "@/components/marketing/dashboard-mockup";
+import { AnimatedText } from "@/components/marketing/animated-text";
+import { AnimatedCounter } from "@/components/marketing/animated-counter";
+import { VoucherStack } from "@/components/marketing/voucher-stack";
+import { GradeScale } from "@/components/marketing/grade-scale";
+import { GoldParticles } from "@/components/marketing/gold-particles";
 import { fadeUp, stagger, staggerItem } from "@/lib/motion";
 
 const FEATURES = [
@@ -51,6 +56,7 @@ const INSTITUTION_TYPES = [
   {
     icon: School,
     title: "For Schools",
+    align: "left" as const,
     bullets: [
       "Pre-K through Matriculation classes",
       "Section-wise attendance & timetables",
@@ -58,11 +64,11 @@ const INSTITUTION_TYPES = [
       "Parent portal with WhatsApp updates",
       "Board exam result import",
     ],
-    badge: null as string | null,
   },
   {
     icon: BookOpen,
     title: "For Intermediate Colleges",
+    align: "right" as const,
     bullets: [
       "FA, FSc, ICS, ICom — every group covered",
       "Roll-number-style admit cards & seat plans",
@@ -70,11 +76,11 @@ const INSTITUTION_TYPES = [
       "Mock exams aligned to BISE patterns",
       "Defaulter & dues reports for the principal",
     ],
-    badge: "Most popular",
   },
   {
     icon: Library,
     title: "For Degree Colleges",
+    align: "left" as const,
     bullets: [
       "Semester-based course registration",
       "HEC-aligned 4.0 GPA & transcripts",
@@ -82,14 +88,13 @@ const INSTITUTION_TYPES = [
       "Scholarships & financial-aid tracking",
       "Alumni records you can actually search",
     ],
-    badge: null,
   },
 ];
 
 const STEPS = [
   {
     n: "1",
-    title: "Sign up & set up your institution",
+    title: "Sign up & set up",
     body: "Create your tenant in minutes. Configure branches, classes, fee structure, and academic calendar through a guided wizard.",
   },
   {
@@ -104,267 +109,463 @@ const STEPS = [
   },
 ];
 
-const NUMBERS = [
-  { value: 2, suffix: "", label: "Institutions onboarded" },
-  { value: 200, suffix: "+", label: "Students managed" },
-  { value: 14, suffix: "-day", label: "Free trial" },
-];
-
 export default function MarketingPage() {
   return (
     <main className="flex flex-1 flex-col bg-background">
       <SiteHeader />
 
-      {/* Hero — page enter via stagger; illustration delayed slightly. */}
-      <section className="relative flex min-h-[80vh] items-center bg-background">
-        <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-24">
-          <motion.div initial="initial" animate="animate" variants={stagger}>
-            <motion.p
-              variants={staggerItem}
-              className="text-xs font-semibold uppercase tracking-[0.22em] text-primary-600"
-            >
-              Built for Pakistani institutions
-            </motion.p>
-            <motion.h1
-              variants={staggerItem}
-              className="mt-5 text-balance text-5xl font-bold tracking-tight text-foreground sm:text-6xl lg:text-7xl"
-              style={{ letterSpacing: "-0.02em" }}
-            >
-              Run your school or college, end-to-end.
-            </motion.h1>
-            <motion.p
-              variants={staggerItem}
-              className="mt-6 max-w-xl text-pretty text-lg text-muted-foreground"
-            >
-              Knewtons handles admissions, fee vouchers, attendance, exams, and result cards — all
-              the operations Pakistani schools and colleges actually need, in one platform.
-            </motion.p>
-            <motion.div variants={staggerItem} className="mt-9 flex flex-wrap gap-3">
-              <Link href="/sign-up">
-                <Button size="lg" variant="action">
-                  Start free 14-day trial
-                  <ArrowRight className="size-4" />
-                </Button>
-              </Link>
-              <Link href="#contact">
-                <Button size="lg" variant="outline">
-                  Book a demo
-                </Button>
-              </Link>
-            </motion.div>
-            <motion.p variants={staggerItem} className="mt-4 text-sm text-tertiary-foreground">
-              No credit card required · Setup in under 10 minutes
-            </motion.p>
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
+      <Hero />
+      <TrustStrip />
+      <FeatureGrid />
+      <FeeEngineSection />
+      <ExamEngineSection />
+      <ByTheNumbers />
+      <InstitutionTypes />
+      <HowItWorks />
+      <PricingTeaser />
+      <Testimonial />
+      <ClosingCTA />
+      <SiteFooter />
+    </main>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="relative flex min-h-[75vh] items-center bg-background py-12 lg:py-16">
+      <div className="mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-2 lg:gap-14 lg:px-8">
+        <div>
+          <motion.p
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="relative hidden lg:block"
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700"
           >
-            <div className="absolute -inset-6 -z-10 rounded-3xl bg-primary-100/50 blur-2xl" aria-hidden />
-            <DashboardIllustration className="w-full rounded-2xl shadow-[0_24px_60px_-30px_rgba(20,26,16,0.35)] ring-1 ring-border-soft" />
+            Built for Pakistani institutions
+          </motion.p>
+
+          <AnimatedText
+            text="Run your school or college, end-to-end."
+            as="h1"
+            className="mt-4 max-w-2xl text-balance text-5xl font-bold leading-[1.05] text-foreground sm:text-6xl"
+            staggerMs={60}
+            delayMs={120}
+          />
+
+          <motion.p
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.7, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-6 max-w-[580px] text-[18px] leading-relaxed text-muted-foreground"
+          >
+            Knewtons handles admissions, fee vouchers, attendance, exams, and result cards — all
+            the operations Pakistani schools and colleges actually need, in one platform.
+          </motion.p>
+
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.85, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-8 flex flex-wrap gap-3"
+          >
+            <Link
+              href="/sign-up"
+              className="group/cta inline-flex items-center gap-2 rounded-lg bg-action px-5 py-3 text-[15px] font-medium text-action-foreground transition-all hover:-translate-y-px hover:bg-action-hover"
+            >
+              Start free 14-day trial
+              <ArrowRight className="size-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/cta:translate-x-[3px]" />
+            </Link>
+            <Link href="#contact">
+              <Button size="lg" variant="outline">
+                Book a demo
+              </Button>
+            </Link>
+          </motion.div>
+
+          {/* Trust row — stacked avatars + stars + caption. */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.5, delay: 1.05, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-6 flex items-center gap-3"
+          >
+            <div className="flex -space-x-2">
+              {["AK", "RB", "SI", "MH"].map((i, idx) => (
+                <span
+                  key={idx}
+                  className="grid size-7 place-items-center rounded-full border-2 border-background bg-primary-100 text-[10px] font-semibold text-primary-700"
+                >
+                  {i}
+                </span>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 text-amber-500">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <Star key={i} className="size-3.5 fill-amber-500" />
+              ))}
+            </div>
+            <span className="text-xs text-muted-foreground">
+              Trusted by 200+ educators
+            </span>
           </motion.div>
         </div>
 
-        {/* Scroll cue — small bouncing chevron in moss. */}
-        <motion.div
-          aria-hidden
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 0.7, y: [0, 6, 0] }}
-          transition={{ delay: 0.6, duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute bottom-6 left-1/2 -translate-x-1/2 text-primary-600"
-        >
-          <ChevronDown className="size-5" />
-        </motion.div>
-      </section>
+        <div className="relative hidden lg:block">
+          <DashboardMockup />
+        </div>
+      </div>
+    </section>
+  );
+}
 
-      {/* Trust strip with animated counters. */}
-      <section className="border-y border-border bg-primary-50/60">
-        <div className="mx-auto flex max-w-7xl flex-col items-stretch gap-4 px-4 py-5 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <p className="text-sm text-muted-foreground">
-            Used by schools and colleges across{" "}
-            <span className="font-medium text-foreground">
-              Lahore <span className="mx-2 text-border-strong">·</span> Karachi
-              <span className="mx-2 text-border-strong">·</span> Islamabad
-              <span className="mx-2 text-border-strong">·</span> Faisalabad
-            </span>
+function TrustStrip() {
+  return (
+    <section className="border-y border-border bg-primary-50/60 py-6">
+      <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 px-4 text-center sm:grid-cols-3 sm:px-6 lg:px-8">
+        {[
+          { to: 200, suffix: "+", label: "Students managed" },
+          { to: 12, suffix: "+", label: "Branches connected" },
+          { to: 5000, suffix: "+", label: "Vouchers generated" },
+        ].map((s) => (
+          <div key={s.label}>
+            <AnimatedCounter
+              to={s.to}
+              suffix={s.suffix}
+              className="text-2xl font-bold tabular-nums text-primary-700"
+            />
+            <span className="ml-2 text-sm text-primary-700/80">{s.label}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function FeatureGrid() {
+  return (
+    <section id="features" className="bg-background-subtle py-24">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
+          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
+            Why Knewtons
           </p>
-          <ul className="grid grid-cols-3 gap-4 md:gap-8">
-            {NUMBERS.map((n) => (
-              <li key={n.label} className="text-center md:text-right">
-                <Counter
-                  to={n.value}
-                  suffix={n.suffix}
-                  className="text-2xl font-bold tabular-nums text-foreground"
-                />
-                <span className="ml-1.5 text-xs text-tertiary-foreground">{n.label}</span>
+          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+            Built for the way Pakistani institutions actually run.
+          </h2>
+        </motion.div>
+        <motion.div
+          initial="initial"
+          whileInView="animate"
+          viewport={{ once: true, margin: "-100px" }}
+          variants={stagger}
+          className="mt-14 grid gap-5 md:grid-cols-2"
+        >
+          {FEATURES.map(({ icon: Icon, title, body }) => (
+            <motion.div
+              key={title}
+              variants={staggerItem}
+              whileHover={{ y: -4 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="rounded-[14px] border border-border-soft bg-card p-6 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-[border-color,box-shadow] hover:border-primary-600 hover:shadow-[0_12px_32px_rgba(61,74,53,0.10)]"
+            >
+              <div className="grid size-10 place-items-center rounded-lg bg-primary-100 text-primary-700">
+                <Icon className="size-5" />
+              </div>
+              <h3 className="mt-4 text-[18px] font-semibold text-foreground">{title}</h3>
+              <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{body}</p>
+            </motion.div>
+          ))}
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+function FeeEngineSection() {
+  return (
+    <section className="bg-primary-50/40 py-24">
+      <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
+        <motion.div
+          {...fadeUp}
+          className="order-2 lg:order-1"
+        >
+          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
+            Pakistani-native fee engine
+          </p>
+          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+            Fee voucher engine, the way Pakistan actually pays.
+          </h2>
+          <p className="mt-4 text-[16px] leading-relaxed text-muted-foreground">
+            Three-copy printed vouchers, KuickPay-ready, late fee logic that matches every
+            board's rules — and a defaulter dashboard you can actually drive from.
+          </p>
+          <ul className="mt-6 space-y-3">
+            {[
+              "Multi-copy: Bank · School · Parent printed in one click",
+              "KuickPay & 1-Bill PSIDs — parents pay from any banking app",
+              "Sibling discounts, scholarships, and concession audits",
+            ].map((b) => (
+              <li key={b} className="flex items-start gap-2.5 text-[15px] text-foreground">
+                <Check className="mt-0.5 size-5 shrink-0 text-primary-600" />
+                <span>{b}</span>
               </li>
             ))}
           </ul>
-        </div>
-      </section>
-
-      {/* Why Knewtons — scroll fade with stagger. */}
-      <section id="features" className="bg-background-subtle py-20">
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary-600">
-              Why Knewtons
-            </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Built for the way Pakistani institutions actually run.
-            </h2>
-          </motion.div>
-          <motion.div
-            initial="initial"
-            whileInView="animate"
-            viewport={{ once: true, margin: "-50px" }}
-            variants={stagger}
-            className="mt-14 grid gap-6 md:grid-cols-2"
+          <Link
+            href="#features"
+            className="group mt-7 inline-flex items-center gap-1.5 text-[15px] font-medium text-primary-700 hover:text-primary-900"
           >
-            {FEATURES.map(({ icon: Icon, title, body }) => (
-              <motion.div
-                key={title}
-                variants={staggerItem}
-                whileHover={{ y: -2 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className="rounded-xl border border-border-soft bg-card p-6 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-[border-color,box-shadow] hover:border-primary-600 hover:shadow-[0_8px_24px_-12px_rgba(61,74,53,0.18)]"
-              >
-                <div className="flex size-11 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
-                  <Icon className="size-5" />
-                </div>
-                <h3 className="mt-4 text-lg font-semibold text-foreground">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
-              </motion.div>
+            Learn more
+            <ChevronRight className="size-4 transition-transform group-hover:translate-x-1" />
+          </Link>
+        </motion.div>
+        <motion.div {...fadeUp} className="order-1 lg:order-2">
+          <VoucherStack />
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+function ExamEngineSection() {
+  return (
+    <section className="bg-background py-24">
+      <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
+        <motion.div {...fadeUp}>
+          <GradeScale />
+        </motion.div>
+        <motion.div {...fadeUp}>
+          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
+            Flexible exam engine
+          </p>
+          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+            Exam engine that bends, not breaks.
+          </h2>
+          <p className="mt-4 text-[16px] leading-relaxed text-muted-foreground">
+            Whatever scheme your institution uses — annual, term-with-final, semester,
+            continuous, or board mocks — Knewtons matches it. Switch grading scales without
+            re-mapping a single mark.
+          </p>
+          <ul className="mt-6 space-y-3">
+            {[
+              "IBCC 10-point grading, HEC 4.0 GPA, custom scales side-by-side",
+              "Weighted terms with auto-aggregated finals",
+              "Result cards that look like the boards your parents trust",
+            ].map((b) => (
+              <li key={b} className="flex items-start gap-2.5 text-[15px] text-foreground">
+                <Check className="mt-0.5 size-5 shrink-0 text-primary-600" />
+                <span>{b}</span>
+              </li>
             ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* For every institution type. */}
-      <section id="schools" className="bg-background py-20">
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8" id="colleges">
-          <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary-600">
-              For every institution
-            </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Built for every institution type.
-            </h2>
-          </motion.div>
-          <motion.div
-            initial="initial"
-            whileInView="animate"
-            viewport={{ once: true, margin: "-50px" }}
-            variants={stagger}
-            className="mt-14 grid gap-6 md:grid-cols-3"
+          </ul>
+          <Link
+            href="#features"
+            className="group mt-7 inline-flex items-center gap-1.5 text-[15px] font-medium text-primary-700 hover:text-primary-900"
           >
-            {INSTITUTION_TYPES.map(({ icon: Icon, title, bullets, badge }) => (
-              <motion.div
-                key={title}
-                variants={staggerItem}
-                whileHover={{ y: -2 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className={
-                  "relative rounded-xl border bg-card p-6 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-[border-color,box-shadow] hover:shadow-[0_10px_28px_-14px_rgba(61,74,53,0.22)] " +
-                  (badge
-                    ? "border-accent ring-2 ring-accent/40 md:scale-[1.02]"
-                    : "border-border-soft hover:border-primary-600")
+            Learn more
+            <ChevronRight className="size-4 transition-transform group-hover:translate-x-1" />
+          </Link>
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+function ByTheNumbers() {
+  return (
+    <section className="bg-primary-700 py-20 text-[#f0ead8]">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <motion.p
+          {...fadeUp}
+          className="text-center text-[12px] font-medium uppercase tracking-[0.16em] text-[#f0ead8]/70"
+        >
+          By the numbers
+        </motion.p>
+        <div className="mt-8 grid grid-cols-1 items-center gap-y-8 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
+          {[
+            { to: 10000, suffix: "+", label: "Vouchers" },
+            { to: 200, suffix: "+", label: "Active educators" },
+            { to: 98, suffix: "%", label: "Uptime" },
+          ].map((s, i) => (
+            <Fragment key={s.label}>
+              <div className="text-center">
+                <AnimatedCounter
+                  to={s.to}
+                  suffix={s.suffix}
+                  className="block text-5xl font-bold tabular-nums sm:text-6xl"
+                />
+                <span className="mt-2 inline-block text-sm uppercase tracking-[0.14em] text-[#f0ead8]/80">
+                  {s.label}
+                </span>
+              </div>
+              {i < 2 && (
+                <span
+                  aria-hidden
+                  className="hidden h-12 w-px bg-accent/60 sm:block"
+                />
+              )}
+            </Fragment>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function InstitutionTypes() {
+  return (
+    <section id="schools" className="bg-background py-24">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8" id="colleges">
+        <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
+          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
+            For every institution
+          </p>
+          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+            Built for every institution type.
+          </h2>
+        </motion.div>
+        <div className="mt-16 space-y-10">
+          {INSTITUTION_TYPES.map(({ icon: Icon, title, bullets, align }) => (
+            <motion.article
+              key={title}
+              initial={{ opacity: 0, x: align === "left" ? -32 : 32 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true, margin: "-100px" }}
+              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+              className={
+                "rounded-2xl border border-border-soft bg-card p-7 shadow-[0_1px_0_rgba(20,26,16,0.03)] sm:max-w-2xl " +
+                (align === "left" ? "mr-auto" : "ml-auto")
+              }
+            >
+              <div className="flex items-start gap-5">
+                <div className="grid size-12 shrink-0 place-items-center rounded-lg bg-primary-100 text-primary-700">
+                  <Icon className="size-6" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-xl font-semibold text-foreground">{title}</h3>
+                  <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                    {bullets.map((b) => (
+                      <li key={b} className="flex items-start gap-2 text-sm text-muted-foreground">
+                        <Check className="mt-0.5 size-4 shrink-0 text-primary-600" />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    href="#features"
+                    className="group mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:text-primary-900"
+                  >
+                    Learn more
+                    <ChevronRight className="size-4 transition-transform group-hover:translate-x-1" />
+                  </Link>
+                </div>
+              </div>
+            </motion.article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function HowItWorks() {
+  return (
+    <section className="bg-background-subtle py-24">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
+          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
+            How it works
+          </p>
+          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+            From signup to live in three steps.
+          </h2>
+        </motion.div>
+        <motion.ol
+          initial="initial"
+          whileInView="animate"
+          viewport={{ once: true, margin: "-100px" }}
+          variants={stagger}
+          className="relative mt-14 grid gap-12 md:grid-cols-3"
+        >
+          {/* Dashed connector line — desktop only. */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-0 right-0 top-10 hidden border-t-2 border-dashed border-primary-200 md:block"
+          />
+          {STEPS.map((s) => (
+            <motion.li key={s.n} variants={staggerItem} className="relative">
+              <div className="relative inline-block bg-background-subtle pr-3 text-[64px] font-bold leading-none tracking-tight text-primary-600/30">
+                {s.n}
+              </div>
+              <h3 className="mt-3 text-xl font-semibold text-foreground">{s.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
+            </motion.li>
+          ))}
+        </motion.ol>
+      </div>
+    </section>
+  );
+}
+
+function PricingTeaser() {
+  return (
+    <section id="pricing" className="bg-background py-24">
+      <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-8">
+        <motion.div
+          {...fadeUp}
+          className="rounded-2xl border-2 border-accent bg-card p-10 text-center shadow-[0_8px_30px_-18px_rgba(168,153,104,0.5)]"
+        >
+          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
+            Pricing
+          </p>
+          <h2 className="mt-3 text-[28px] font-semibold text-foreground">
+            Free 14-day trial.
+          </h2>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Final pricing announced soon — currently in private beta with select institutions.
+            Talk to us for early access and a custom rollout plan.
+          </p>
+          <div className="mt-8 flex justify-center">
+            <Link href="/sign-up">
+              <Button size="lg" variant="action">
+                Get early access
+                <ArrowRight className="size-4" />
+              </Button>
+            </Link>
+          </div>
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+function Testimonial() {
+  const reduced = useReducedMotion();
+  return (
+    <section className="bg-background py-20">
+      <div className="mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8">
+        <motion.figure
+          {...fadeUp}
+          animate={
+            reduced
+              ? undefined
+              : {
+                  scale: [1, 1.005, 1],
+                  transition: { duration: 4, repeat: Infinity, ease: "easeInOut" },
                 }
-              >
-                {badge && (
-                  <span className="absolute -top-3 left-6 rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-foreground">
-                    {badge}
-                  </span>
-                )}
-                <div className="flex size-11 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
-                  <Icon className="size-5" />
-                </div>
-                <h3 className="mt-4 text-lg font-semibold text-foreground">{title}</h3>
-                <ul className="mt-4 space-y-2.5">
-                  {bullets.map((b) => (
-                    <li key={b} className="flex items-start gap-2 text-sm text-muted-foreground">
-                      <Check className="mt-0.5 size-4 shrink-0 text-primary-600" />
-                      <span>{b}</span>
-                    </li>
-                  ))}
-                </ul>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* How it works — big numerals with a dashed connector line. */}
-      <section className="bg-background-subtle py-20">
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary-600">
-              How it works
-            </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              From signup to live in three steps.
-            </h2>
-          </motion.div>
-          <motion.ol
-            initial="initial"
-            whileInView="animate"
-            viewport={{ once: true, margin: "-50px" }}
-            variants={stagger}
-            className="relative mt-14 grid gap-10 md:grid-cols-3"
-          >
-            {/* Dashed connector — desktop only. */}
-            <span
-              aria-hidden
-              className="pointer-events-none absolute left-0 right-0 top-8 hidden border-t-2 border-dashed border-border-strong md:block"
-            />
-            {STEPS.map((s) => (
-              <motion.li key={s.n} variants={staggerItem} className="relative">
-                <div className="relative inline-block rounded-xl bg-background-subtle px-2 text-[48px] font-bold leading-none text-primary-600">
-                  {s.n}
-                </div>
-                <h3 className="mt-3 text-xl font-bold text-foreground">{s.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
-              </motion.li>
-            ))}
-          </motion.ol>
-        </div>
-      </section>
-
-      {/* Pricing teaser — single card, gold accent border. */}
-      <section id="pricing" className="bg-background py-20">
-        <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-8">
-          <motion.div
-            {...fadeUp}
-            className="rounded-2xl border-2 border-accent bg-card p-10 text-center shadow-[0_8px_30px_-18px_rgba(168,153,104,0.5)]"
-          >
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary-600">
-              Pricing
-            </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground">
-              Free 14-day trial.
-            </h2>
-            <p className="mt-4 text-sm text-muted-foreground">
-              Final pricing announced soon — currently in private beta with select institutions.
-            </p>
-            <div className="mt-8 flex justify-center">
-              <Link href="/sign-up">
-                <Button size="lg" variant="action">
-                  Get early access
-                  <ArrowRight className="size-4" />
-                </Button>
-              </Link>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Closing CTA — moss-700 with drifting gold dots. */}
-      <ClosingCTA />
-
-      <SiteFooter />
-    </main>
+          }
+          className="rounded-2xl border border-border-soft bg-primary-50/60 p-10 shadow-[0_18px_40px_-22px_rgba(20,26,16,0.18)]"
+        >
+          <blockquote className="text-balance text-[20px] leading-relaxed text-foreground">
+            “We're working with 2 design partners — a school and a college — to make Knewtons
+            exactly right for Pakistani institutions. Their feedback shapes every release.”
+          </blockquote>
+          <figcaption className="mt-6 text-sm text-muted-foreground">
+            — Knewtons team, 2026
+          </figcaption>
+        </motion.figure>
+      </div>
+    </section>
   );
 }
 
@@ -372,32 +573,24 @@ function ClosingCTA() {
   return (
     <section
       id="contact"
-      className="relative overflow-hidden bg-primary-700 py-20 text-[#f0ead8]"
+      className="relative overflow-hidden bg-primary-700 py-24 text-[#f0ead8]"
     >
-      {/* Subtle drifting gold dots — pure CSS, very low opacity. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.06]">
-        <div className="km-drift absolute left-[8%] top-[18%] h-1.5 w-1.5 rounded-full bg-accent" />
-        <div className="km-drift-alt absolute left-[18%] top-[64%] h-2 w-2 rounded-full bg-accent" />
-        <div className="km-drift absolute left-[34%] top-[28%] h-1 w-1 rounded-full bg-accent" />
-        <div className="km-drift-alt absolute right-[28%] top-[44%] h-2.5 w-2.5 rounded-full bg-accent" />
-        <div className="km-drift absolute right-[14%] top-[20%] h-1 w-1 rounded-full bg-accent" />
-        <div className="km-drift-alt absolute right-[8%] top-[72%] h-1.5 w-1.5 rounded-full bg-accent" />
-        <div className="km-drift absolute left-[52%] top-[78%] h-1.5 w-1.5 rounded-full bg-accent" />
-      </div>
+      <GoldParticles count={7} />
       <motion.div
         {...fadeUp}
         className="relative z-10 mx-auto w-full max-w-4xl px-4 text-center sm:px-6 lg:px-8"
       >
-        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Ready to modernize how your school or college runs?
+        <h2 className="text-4xl font-bold leading-tight sm:text-5xl">
+          Stop drowning in paperwork.
         </h2>
-        <p className="mt-4 text-lg text-[#f0ead8]/85">
-          Spend less time on paperwork. More on education.
+        <p className="mx-auto mt-4 max-w-2xl text-lg text-[#f0ead8]/85">
+          Start running your institution like it's 2026.
         </p>
         <div className="mt-9 flex flex-wrap justify-center gap-3">
           <Link href="/sign-up">
             <Button size="lg" variant="action">
               Start free trial
+              <ArrowRight className="size-4" />
             </Button>
           </Link>
           <Link href="#contact">
@@ -423,9 +616,6 @@ function SiteFooter() {
           <Logo size="md" inverse />
           <p className="mt-4 max-w-xs text-sm text-[#f0ead8]/60">
             The operating system for Pakistani schools and colleges.
-          </p>
-          <p className="mt-3 text-xs uppercase tracking-wider text-[#f0ead8]/40">
-            Built in Pakistan with care
           </p>
         </div>
         <FooterColumn
@@ -454,8 +644,11 @@ function SiteFooter() {
           ]}
         />
       </div>
-      <div className="mx-auto mt-10 w-full max-w-7xl border-t border-[#f0ead8]/10 px-4 pt-6 text-xs text-[#f0ead8]/40 sm:px-6 lg:px-8">
-        © {new Date().getFullYear()} Knewtons. Made with care in Pakistan.
+      <div className="mx-auto mt-10 flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-[#f0ead8]/10 px-4 pt-6 text-xs text-[#f0ead8]/50 sm:px-6 lg:px-8">
+        <span>© {new Date().getFullYear()} Knewtons.</span>
+        <span>
+          Built in Pakistan with care <span aria-label="Pakistan flag">🇵🇰</span>
+        </span>
       </div>
     </footer>
   );
@@ -483,3 +676,4 @@ function FooterColumn({
     </div>
   );
 }
+

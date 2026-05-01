@@ -1,15 +1,17 @@
 // Root layout. Mounts the client-side Providers tree (TanStack Query + tRPC)
-// so every nested route — marketing, auth, app — can use the same hooks. Inter
-// powers everything (sans-serif only); Geist Mono is kept for `<code>` blocks.
+// so every nested route — marketing, auth, app — can use the same hooks.
+// Poppins is the global sans (400/500/600/700); Geist Mono is kept for
+// `<code>` blocks and any font-mono surface.
 import type { Metadata } from "next";
-import { Inter, Geist_Mono } from "next/font/google";
+import { Poppins, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 
-const inter = Inter({
+const poppins = Poppins({
   variable: "--font-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
@@ -31,7 +33,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${poppins.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Providers>{children}</Providers>

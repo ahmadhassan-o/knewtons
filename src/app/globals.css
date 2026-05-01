@@ -147,6 +147,14 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+    /* Poppins benefits from a touch of negative tracking on body copy. */
+    letter-spacing: -0.011em;
+  }
+  /* Tight, professional headlines — Poppins is otherwise a touch loose at
+     display sizes. Apply to every heading by default; pages can override. */
+  h1, h2, h3, h4 {
+    letter-spacing: -0.025em;
   }
   html {
     @apply font-sans;
