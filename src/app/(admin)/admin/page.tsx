@@ -1,5 +1,6 @@
 // Platform-admin dashboard. The (admin) layout has already verified the user
-// is a platform admin, so this page can hit the DB directly without re-checking.
+// is a platform admin, so this page can hit the DB directly without
+// re-checking. Metric cards animate the number from 0 → value, staggered.
 import Link from "next/link";
 import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -58,7 +59,7 @@ export default async function AdminDashboardPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Dashboard</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Health and signups across every Knewtons tenant.
         </p>
@@ -66,27 +67,35 @@ export default async function AdminDashboardPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
+          index={0}
           label="Total tenants"
           value={Number(totalInstitutions)}
+          animateTo={Number(totalInstitutions)}
           trend={{ delta: "+0 this week", direction: "flat" }}
           hint={`${statusMap["active"] ?? 0} active · ${statusMap["trialing"] ?? 0} trialing`}
         />
         <MetricCard
+          index={1}
           label="Trialing"
           value={statusMap["trialing"] ?? 0}
+          animateTo={statusMap["trialing"] ?? 0}
           trend={{ delta: "+0 this week", direction: "flat" }}
           hint="Will convert or expire"
         />
         <MetricCard
+          index={2}
           label="Total users"
           value={Number(totalUsers)}
+          animateTo={Number(totalUsers)}
           trend={{ delta: "+0 this week", direction: "flat" }}
           hint="Across all tenants"
           hintTitle="Across all tenants (excluding platform admins)"
         />
         <MetricCard
+          index={3}
           label="Total branches"
           value={Number(totalBranches)}
+          animateTo={Number(totalBranches)}
           trend={{ delta: "+0 this week", direction: "flat" }}
           hint="Schools/colleges + sub-branches"
         />
@@ -94,9 +103,9 @@ export default async function AdminDashboardPage() {
 
       <section>
         <div className="mb-3 flex items-end justify-between">
-          <h2 className="text-base font-semibold text-slate-900">Recent signups</h2>
+          <h2 className="text-base font-semibold text-foreground">Recent signups</h2>
           <Link href="/admin/tenants">
-            <Button variant="outline" size="sm">
+            <Button variant="action" size="sm">
               All tenants
             </Button>
           </Link>
@@ -108,7 +117,7 @@ export default async function AdminDashboardPage() {
             description="Create the first institution to get started."
             action={
               <Link href="/admin/tenants/new">
-                <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary-700">
+                <Button size="sm" variant="action">
                   Create new tenant
                 </Button>
               </Link>
@@ -130,12 +139,14 @@ export default async function AdminDashboardPage() {
                   <TableCell>
                     <Link
                       href={`/admin/tenants/${row.id}`}
-                      className="font-medium text-slate-900 hover:text-primary-700"
+                      className="font-medium text-foreground hover:text-primary-600"
                     >
                       {row.name}
                     </Link>
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">{row.slug}</TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    {row.slug}
+                  </TableCell>
                   <TableCell>
                     <StatusBadge status={row.subscriptionStatus} />
                   </TableCell>

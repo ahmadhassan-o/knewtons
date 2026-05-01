@@ -53,17 +53,17 @@ export function PlanEditor({
             {items.map((f) => (
               <label
                 key={f.code}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 px-3 py-2 hover:bg-slate-50"
+                className="flex cursor-pointer items-start gap-3 rounded-lg border border-border-soft bg-card px-3 py-2 transition-colors hover:border-primary-600 hover:bg-primary-50/40"
               >
                 <input
                   type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-indigo-600"
+                  className="mt-0.5 h-4 w-4 accent-primary-600"
                   checked={selected.has(f.code)}
                   onChange={() => toggle(f.code)}
                 />
                 <div>
-                  <div className="text-sm font-medium text-slate-900">{f.name}</div>
-                  <div className="font-mono text-xs text-slate-500">{f.code}</div>
+                  <div className="text-sm font-medium text-foreground">{f.name}</div>
+                  <div className="font-mono text-xs text-tertiary-foreground">{f.code}</div>
                 </div>
               </label>
             ))}
@@ -78,8 +78,10 @@ export function PlanEditor({
       )}
 
       <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500">{selected.size} features selected</p>
-        <Button onClick={save} disabled={mut.isPending}>
+        <p className="text-sm text-muted-foreground">
+          {selected.size} {selected.size === 1 ? "feature" : "features"} selected
+        </p>
+        <Button variant="action" onClick={save} disabled={mut.isPending}>
           {mut.isPending ? "Saving…" : "Save plan features"}
         </Button>
       </div>

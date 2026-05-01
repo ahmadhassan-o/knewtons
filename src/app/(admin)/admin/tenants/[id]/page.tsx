@@ -73,13 +73,13 @@ export default async function TenantDetailPage({
     <div className="space-y-8">
       <div className="flex items-end justify-between">
         <div>
-          <Link href="/admin/tenants" className="text-xs text-slate-500 hover:text-primary-700">
+          <Link href="/admin/tenants" className="text-xs text-muted-foreground hover:text-primary-600">
             ← All tenants
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
             {institution.name}
           </h1>
-          <div className="mt-1 flex items-center gap-3 text-sm text-slate-500">
+          <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
             <span className="font-mono">{institution.slug}.knewtons.pk</span>
             {institution.customDomain && (
               <>
@@ -108,25 +108,25 @@ export default async function TenantDetailPage({
           </CardHeader>
           <CardContent>
             {!subscription ? (
-              <p className="text-sm text-slate-500">No subscription record.</p>
+              <p className="text-sm text-muted-foreground">No subscription record.</p>
             ) : (
               <dl className="grid grid-cols-2 gap-y-2 text-sm">
-                <dt className="text-slate-500">Status</dt>
+                <dt className="text-muted-foreground">Status</dt>
                 <dd>
                   <StatusBadge status={subscription.status} />
                 </dd>
-                <dt className="text-slate-500">Plan</dt>
-                <dd className="text-slate-900">{plan?.name ?? "—"}</dd>
-                <dt className="text-slate-500">Trial ends</dt>
-                <dd className="text-slate-900">{fmtDate(subscription.trialEndsAt)}</dd>
-                <dt className="text-slate-500">Period end</dt>
-                <dd className="text-slate-900">{fmtDate(subscription.currentPeriodEnd)}</dd>
-                <dt className="text-slate-500">Cancelled</dt>
-                <dd className="text-slate-900">{fmtDate(subscription.cancelledAt)}</dd>
+                <dt className="text-muted-foreground">Plan</dt>
+                <dd className="text-foreground">{plan?.name ?? "—"}</dd>
+                <dt className="text-muted-foreground">Trial ends</dt>
+                <dd className="text-foreground">{fmtDate(subscription.trialEndsAt)}</dd>
+                <dt className="text-muted-foreground">Period end</dt>
+                <dd className="text-foreground">{fmtDate(subscription.currentPeriodEnd)}</dd>
+                <dt className="text-muted-foreground">Cancelled</dt>
+                <dd className="text-foreground">{fmtDate(subscription.cancelledAt)}</dd>
                 {subscription.notes && (
                   <>
-                    <dt className="col-span-2 mt-2 text-xs uppercase tracking-wider text-slate-500">Notes</dt>
-                    <dd className="col-span-2 whitespace-pre-line text-sm text-slate-700">{subscription.notes}</dd>
+                    <dt className="col-span-2 mt-2 text-xs uppercase tracking-wider text-muted-foreground">Notes</dt>
+                    <dd className="col-span-2 whitespace-pre-line text-sm text-foreground">{subscription.notes}</dd>
                   </>
                 )}
               </dl>
@@ -140,12 +140,12 @@ export default async function TenantDetailPage({
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-2 gap-y-2 text-sm">
-              <dt className="text-slate-500">ID</dt>
-              <dd className="font-mono text-xs text-slate-700">{institution.id}</dd>
-              <dt className="text-slate-500">Slug</dt>
-              <dd className="font-mono text-xs text-slate-700">{institution.slug}</dd>
-              <dt className="text-slate-500">Custom domain</dt>
-              <dd className="font-mono text-xs text-slate-700">
+              <dt className="text-muted-foreground">ID</dt>
+              <dd className="font-mono text-xs text-foreground">{institution.id}</dd>
+              <dt className="text-muted-foreground">Slug</dt>
+              <dd className="font-mono text-xs text-foreground">{institution.slug}</dd>
+              <dt className="text-muted-foreground">Custom domain</dt>
+              <dd className="font-mono text-xs text-foreground">
                 {institution.customDomain ?? "—"}
                 {institution.customDomain && institution.customDomainVerifiedAt
                   ? " (verified)"
@@ -153,21 +153,21 @@ export default async function TenantDetailPage({
                     ? " (unverified)"
                     : ""}
               </dd>
-              <dt className="text-slate-500">Status</dt>
-              <dd className="text-slate-900">{institution.status}</dd>
-              <dt className="text-slate-500">Created</dt>
-              <dd className="text-slate-900">{fmtDate(institution.createdAt)}</dd>
+              <dt className="text-muted-foreground">Status</dt>
+              <dd className="text-foreground">{institution.status}</dd>
+              <dt className="text-muted-foreground">Created</dt>
+              <dd className="text-foreground">{fmtDate(institution.createdAt)}</dd>
             </dl>
           </CardContent>
         </Card>
       </div>
 
       <section>
-        <h2 className="mb-3 text-base font-semibold text-slate-900">
+        <h2 className="mb-3 text-base font-semibold text-foreground">
           Branches ({branchRows.length})
         </h2>
         {branchRows.length === 0 ? (
-          <p className="text-sm text-slate-500">No branches.</p>
+          <p className="text-sm text-muted-foreground">No branches.</p>
         ) : (
           <DataTable>
             <TableHeader>
@@ -181,12 +181,12 @@ export default async function TenantDetailPage({
             <TableBody>
               {branchRows.map((b) => (
                 <TableRow key={b.id}>
-                  <TableCell className="font-medium text-slate-900">{b.name}</TableCell>
-                  <TableCell className="font-mono text-xs text-slate-600">{b.code}</TableCell>
-                  <TableCell className="text-sm text-slate-600">
+                  <TableCell className="font-medium text-foreground">{b.name}</TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">{b.code}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
                     {b.isHeadOffice ? "Head office" : "Branch"}
                   </TableCell>
-                  <TableCell className="text-right text-sm text-slate-500">{fmtDate(b.createdAt)}</TableCell>
+                  <TableCell className="text-right text-sm text-muted-foreground">{fmtDate(b.createdAt)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -195,11 +195,11 @@ export default async function TenantDetailPage({
       </section>
 
       <section>
-        <h2 className="mb-3 text-base font-semibold text-slate-900">
+        <h2 className="mb-3 text-base font-semibold text-foreground">
           Members ({memberRows.length})
         </h2>
         {memberRows.length === 0 ? (
-          <p className="text-sm text-slate-500">No members.</p>
+          <p className="text-sm text-muted-foreground">No members.</p>
         ) : (
           <DataTable>
             <TableHeader>
@@ -214,11 +214,11 @@ export default async function TenantDetailPage({
             <TableBody>
               {memberRows.map((m) => (
                 <TableRow key={m.id}>
-                  <TableCell className="font-medium text-slate-900">{m.userName}</TableCell>
-                  <TableCell className="text-sm text-slate-600">{m.userEmail}</TableCell>
-                  <TableCell className="text-sm text-slate-600">{m.role}</TableCell>
-                  <TableCell className="text-sm text-slate-600">{m.isActive ? "Yes" : "No"}</TableCell>
-                  <TableCell className="text-right text-sm text-slate-500">{fmtDate(m.createdAt)}</TableCell>
+                  <TableCell className="font-medium text-foreground">{m.userName}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{m.userEmail}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{m.role}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{m.isActive ? "Yes" : "No"}</TableCell>
+                  <TableCell className="text-right text-sm text-muted-foreground">{fmtDate(m.createdAt)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

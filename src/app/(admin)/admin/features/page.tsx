@@ -20,8 +20,8 @@ export default async function FeaturesListPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Features</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Features</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           The catalogue tenants are gated against. Read-only for now — schema edits are still
           driven by `pnpm db:seed`.
         </p>
@@ -38,10 +38,10 @@ export default async function FeaturesListPage() {
         <TableBody>
           {allFeatures.map((f) => (
             <TableRow key={f.id}>
-              <TableCell className="font-medium text-slate-900">{f.name}</TableCell>
-              <TableCell className="font-mono text-xs text-slate-600">{f.code}</TableCell>
-              <TableCell className="text-sm capitalize text-slate-700">{f.category ?? "—"}</TableCell>
-              <TableCell className="text-sm text-slate-600">{f.description ?? "—"}</TableCell>
+              <TableCell className="font-medium text-foreground">{f.name}</TableCell>
+              <TableCell className="font-mono text-xs text-muted-foreground">{f.code}</TableCell>
+              <TableCell className="text-sm capitalize text-foreground">{f.category ?? "—"}</TableCell>
+              <TableCell className="text-sm text-muted-foreground">{f.description ?? "—"}</TableCell>
             </TableRow>
           ))}
         </TableBody>

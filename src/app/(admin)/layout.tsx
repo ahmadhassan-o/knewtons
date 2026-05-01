@@ -12,6 +12,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema/auth";
 import { AdminSidebar } from "@/components/admin/sidebar";
 import { AdminHeader } from "@/components/admin/header";
+import { AdminPageTransition } from "@/components/admin/page-transition";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -26,11 +27,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!row?.isPlatformAdmin) redirect("/dashboard?error=forbidden");
 
   return (
-    <div className="flex min-h-screen bg-muted text-foreground">
+    <div className="flex min-h-screen bg-background text-foreground">
       <AdminSidebar />
       <div className="flex flex-1 flex-col">
         <AdminHeader userName={row.name} userEmail={row.email} />
-        <main className="flex-1 px-8 py-8">{children}</main>
+        <main className="flex-1 px-8 py-8">
+          <AdminPageTransition>{children}</AdminPageTransition>
+        </main>
       </div>
     </div>
   );

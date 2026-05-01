@@ -1,5 +1,5 @@
-// Sticky marketing header. Stays transparent over the hero, then turns
-// solid white with a subtle shadow once the user scrolls past ~24px.
+// Sticky marketing header. Cream background; turns solid + adds a small shadow
+// once the user scrolls past 24px. Links use the moss hover treatment.
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -26,10 +26,10 @@ export function SiteHeader() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 h-16 transition-all",
+        "sticky top-0 z-40 h-16 border-b transition-all duration-200",
         scrolled
-          ? "border-b border-border bg-background/95 shadow-sm backdrop-blur"
-          : "bg-background/80 backdrop-blur",
+          ? "border-border bg-background/95 shadow-[0_4px_18px_-12px_rgba(20,26,16,0.18)] backdrop-blur"
+          : "border-border-soft bg-background/80 backdrop-blur",
       )}
     >
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -39,23 +39,21 @@ export function SiteHeader() {
             <Link
               key={item.href}
               href={item.href}
-              className="text-sm font-medium text-slate-700 transition-colors hover:text-primary-700"
+              className="text-sm font-medium text-foreground hover:text-primary-600"
             >
               {item.label}
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <Link
             href="/sign-in"
-            className="hidden text-sm font-medium text-slate-700 hover:text-primary-700 sm:inline"
+            className="hidden rounded-md px-2.5 py-1.5 text-sm font-medium text-foreground hover:text-primary-600 sm:inline"
           >
             Sign in
           </Link>
           <Link href="/sign-up">
-            <Button className="bg-primary text-primary-foreground hover:bg-primary-700">
-              Get started free
-            </Button>
+            <Button variant="action">Get started free</Button>
           </Link>
         </div>
       </div>

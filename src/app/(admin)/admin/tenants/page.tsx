@@ -1,6 +1,7 @@
 // Tenants list. Server component: pagination + search + status filter all run
 // in URL params, so the page is reload-friendly. The TenantFilters component
-// is the client-side form that updates the URL.
+// is the client-side form that updates the URL; AnimatedTableBody adds the
+// stagger entrance on each row.
 import Link from "next/link";
 import { and, count, desc, eq, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
@@ -13,13 +14,16 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import {
   DataTable,
   TableHeader,
-  TableBody,
   TableRow,
   TableHead,
   TableCell,
 } from "@/components/admin/data-table";
 import { EmptyState } from "@/components/admin/empty-state";
 import { TenantFilters } from "@/components/admin/tenant-filters";
+import {
+  AnimatedTableBody,
+  AnimatedTableRow,
+} from "@/components/admin/animated-table-rows";
 
 const PAGE_SIZE = 25;
 
@@ -68,13 +72,13 @@ export default async function TenantsListPage({
     <div className="space-y-6">
       <div className="flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tenants</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Tenants</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             {Number(total)} {Number(total) === 1 ? "institution" : "institutions"} on Knewtons.
           </p>
         </div>
         <Link href="/admin/tenants/new">
-          <Button>Create new tenant</Button>
+          <Button variant="action">Create new tenant</Button>
         </Link>
       </div>
 
@@ -83,11 +87,15 @@ export default async function TenantsListPage({
       {rows.length === 0 ? (
         <EmptyState
           title="No tenants match these filters"
-          description={search || status ? "Try clearing the search or status filter." : "Create the first institution to get started."}
+          description={
+            search || status
+              ? "Try clearing the search or status filter."
+              : "Create the first institution to get started."
+          }
           action={
             !search && !status ? (
               <Link href="/admin/tenants/new">
-                <Button>Create new tenant</Button>
+                <Button variant="action">Create new tenant</Button>
               </Link>
             ) : undefined
           }
@@ -105,31 +113,37 @@ export default async function TenantsListPage({
                 <TableHead className="text-right">Members</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <AnimatedTableBody>
               {rows.map((row) => (
-                <TableRow key={row.institution.id}>
+                <AnimatedTableRow key={row.institution.id}>
                   <TableCell>
                     <Link
                       href={`/admin/tenants/${row.institution.id}`}
-                      className="font-medium text-slate-900 hover:text-primary-700"
+                      className="font-medium text-foreground hover:text-primary-600"
                     >
                       {row.institution.name}
                     </Link>
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-slate-600">{row.institution.slug}</TableCell>
-                  <TableCell className="text-sm text-slate-700">{row.plan?.name ?? "—"}</TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    {row.institution.slug}
+                  </TableCell>
+                  <TableCell className="text-sm">{row.plan?.name ?? "—"}</TableCell>
                   <TableCell>
                     <StatusBadge status={row.institution.subscriptionStatus} />
                   </TableCell>
-                  <TableCell className="text-right text-sm tabular-nums text-slate-700">{Number(row.branchCount)}</TableCell>
-                  <TableCell className="text-right text-sm tabular-nums text-slate-700">{Number(row.memberCount)}</TableCell>
-                </TableRow>
+                  <TableCell className="text-right text-sm tabular-nums">
+                    {Number(row.branchCount)}
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular-nums">
+                    {Number(row.memberCount)}
+                  </TableCell>
+                </AnimatedTableRow>
               ))}
-            </TableBody>
+            </AnimatedTableBody>
           </DataTable>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between text-sm text-slate-600">
+            <div className="flex items-center justify-between text-sm text-muted-foreground">
               <div>
                 Page {page} of {totalPages}
               </div>
@@ -165,12 +179,12 @@ function Pager({
   return (
     <>
       <Link href={buildHref(Math.max(1, page - 1))} aria-disabled={page === 1}>
-        <Button variant="outline" size="sm" disabled={page === 1}>
+        <Button variant="ghost" size="sm" disabled={page === 1}>
           Previous
         </Button>
       </Link>
       <Link href={buildHref(Math.min(totalPages, page + 1))} aria-disabled={page === totalPages}>
-        <Button variant="outline" size="sm" disabled={page === totalPages}>
+        <Button variant="ghost" size="sm" disabled={page === totalPages}>
           Next
         </Button>
       </Link>

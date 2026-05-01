@@ -1,9 +1,11 @@
-// Left nav for the admin shell. Active state is driven by the current path so
-// this is a client component. Uses the brand Logo component and indigo nav
-// styling: active rows get a 4px indigo left border + indigo-50 tint.
+// Admin sidebar. White surface (sits distinct from the cream main area).
+// Active nav item highlights with a moss pill that uses Framer's layoutId
+// trick — the moss block slides between items as the route changes, instead
+// of fading in/out on each one.
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import { LayoutDashboard, Building2, Layers, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -18,16 +20,16 @@ const NAV = [
 export function AdminSidebar() {
   const pathname = usePathname();
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-background">
-      <div className="flex h-16 items-center border-b border-border px-5">
+    <aside className="flex w-60 shrink-0 flex-col border-r border-border-soft bg-card">
+      <div className="flex h-16 items-center border-b border-border-soft px-5">
         <Logo size="md" href="/admin" />
       </div>
-      <div className="px-5 py-3">
-        <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary-700">
+      <div className="px-4 pt-4">
+        <span className="rounded-full bg-primary-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-primary-700">
           Platform Admin
         </span>
       </div>
-      <nav className="flex flex-col gap-0.5 px-3 py-2">
+      <nav className="flex flex-col gap-1 px-3 py-3">
         {NAV.map(({ href, label, icon: Icon }) => {
           const active =
             href === "/admin" ? pathname === "/admin" : pathname?.startsWith(href);
@@ -36,20 +38,30 @@ export function AdminSidebar() {
               key={href}
               href={href}
               className={cn(
-                "relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium",
                 active
-                  ? "bg-primary-50 text-primary-700"
-                  : "text-slate-700 hover:bg-primary-50 hover:text-primary-700",
+                  ? "text-primary-foreground"
+                  : "text-foreground-soft hover:bg-primary-50 hover:text-primary-700",
               )}
             >
               {active && (
-                <span
+                <motion.span
+                  layoutId="active-nav"
                   aria-hidden
-                  className="absolute inset-y-1 left-0 w-1 rounded-r bg-primary-600"
+                  className="absolute inset-0 rounded-lg bg-primary-600"
+                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
                 />
               )}
-              <Icon className={cn("size-4", active ? "text-primary-700" : "text-slate-500")} />
-              <span>{label}</span>
+              {active && (
+                <span
+                  aria-hidden
+                  className="absolute inset-y-1.5 left-0 z-10 w-1 rounded-r bg-primary-800"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-2.5">
+                <Icon className="size-4" />
+                {label}
+              </span>
             </Link>
           );
         })}

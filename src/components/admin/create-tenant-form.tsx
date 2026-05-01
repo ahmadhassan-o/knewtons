@@ -80,13 +80,13 @@ export function CreateTenantForm() {
               </p>
             </div>
           ) : (
-            <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+            <p className="rounded-lg border border-border-soft bg-background-subtle p-4 text-sm text-foreground">
               Owner <strong>{r.ownerEmail}</strong> already had an account; no temp password generated.
             </p>
           )}
           <div className="flex gap-3">
             <a href={`/admin/tenants/${r.institution.id}`}>
-              <Button>Open tenant</Button>
+              <Button variant="action">Open tenant</Button>
             </a>
             <a href="/admin/tenants/new">
               <Button variant="outline">Create another</Button>
@@ -120,7 +120,7 @@ export function CreateTenantForm() {
               }}
               placeholder="beaconhouse-lahore"
             />
-            <p className="text-xs text-slate-500">{effectiveSlug || "auto"}.knewtons.pk</p>
+            <p className="text-xs text-tertiary-foreground">{effectiveSlug || "auto"}.knewtons.pk</p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="customDomain">Custom domain (optional)</Label>
@@ -193,7 +193,7 @@ export function CreateTenantForm() {
             Cancel
           </Button>
         </a>
-        <Button type="submit" disabled={createMutation.isPending || !planCode}>
+        <Button type="submit" variant="action" disabled={createMutation.isPending || !planCode}>
           {createMutation.isPending ? "Creating…" : "Create tenant"}
         </Button>
       </div>

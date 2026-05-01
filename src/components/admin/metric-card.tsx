@@ -1,8 +1,11 @@
-// Big-number stat card. Indigo numerals, slate label, subtle border. Optional
-// trend chip on the right; pass a `hint` for a small caption underneath the
-// number (e.g. "Across all tenants").
+// Big-number stat card for the platform-admin dashboard. The numeric value
+// animates up on first scroll-into-view, the card lifts on hover, and a small
+// gold dot fades in at the top-right while hovered.
+"use client";
 import * as React from "react";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { Counter } from "@/components/marketing/counter";
 
 type MetricCardProps = {
   label: string;
@@ -10,37 +13,64 @@ type MetricCardProps = {
   trend?: { delta: string; direction: "up" | "down" | "flat" };
   hint?: string;
   hintTitle?: string;
+  /** When set, the value animates from 0 → value via Counter. */
+  animateTo?: number;
+  /** When set, used in the staggered entrance list (delays this card). */
+  index?: number;
   className?: string;
 };
 
-export function MetricCard({ label, value, trend, hint, hintTitle, className }: MetricCardProps) {
+export function MetricCard({
+  label,
+  value,
+  trend,
+  hint,
+  hintTitle,
+  animateTo,
+  index = 0,
+  className,
+}: MetricCardProps) {
   const trendColor =
     trend?.direction === "up"
       ? "bg-success-bg text-success-fg"
       : trend?.direction === "down"
         ? "bg-danger-bg text-danger-fg"
-        : "bg-muted text-muted-foreground";
+        : "bg-background-subtle text-tertiary-foreground";
 
   return (
-    <div className={cn("rounded-xl border border-border bg-background p-5 shadow-sm", className)}>
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, delay: 0.05 * index, ease: [0.16, 1, 0.3, 1] }}
+      whileHover={{ y: -2 }}
+      className={cn(
+        "group/metric relative rounded-xl border border-border-soft bg-card p-5 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-shadow hover:shadow-[0_8px_24px_-12px_rgba(61,74,53,0.18)]",
+        className,
+      )}
+    >
+      {/* Gold dot indicator — appears on hover. */}
+      <span
+        aria-hidden
+        className="absolute right-3 top-3 size-2 rounded-full bg-accent opacity-0 transition-opacity duration-200 group-hover/metric:opacity-100"
+      />
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           {label}
         </span>
         {trend && (
-          <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", trendColor)}>
+          <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", trendColor)}>
             {trend.delta}
           </span>
         )}
       </div>
-      <div className="mt-3 text-3xl font-bold tracking-tight tabular-nums text-primary-700">
-        {value}
+      <div className="mt-3 text-[32px] font-semibold leading-tight tracking-tight tabular-nums text-foreground">
+        {animateTo !== undefined ? <Counter to={animateTo} /> : value}
       </div>
       {hint && (
-        <p className="mt-1.5 text-xs text-muted-foreground" title={hintTitle}>
+        <p className="mt-1.5 text-xs text-tertiary-foreground" title={hintTitle}>
           {hint}
         </p>
       )}
-    </div>
+    </motion.div>
   );
 }

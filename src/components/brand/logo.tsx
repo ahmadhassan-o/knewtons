@@ -1,7 +1,8 @@
-// Knewtons wordmark. Bold indigo "K" + slate "newtons" + a small amber accent
-// dot after the wordmark. Set `mono` to render the entire wordmark in a single
-// colour (slate-900 by default; pass `onDark` to flip to white for dark
-// backgrounds).
+// Knewtons wordmark. Moss "K" + charcoal "newtons" + a small antique-gold dot
+// after the wordmark. The dot scales 1.4× on hover via CSS — kept off
+// Framer here because the logo can render server-side anywhere.
+//   - mono     — single colour (foreground), use on cream
+//   - inverse  — oat colour, use on dark sections (footer, CTA bands)
 import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -17,32 +18,37 @@ const SIZE: Record<Size, { text: string; dot: string; gap: string }> = {
 export function Logo({
   size = "md",
   mono = false,
-  onDark = false,
+  inverse = false,
   className,
   href,
 }: {
   size?: Size;
   mono?: boolean;
-  onDark?: boolean;
+  inverse?: boolean;
   className?: string;
   href?: string;
 }) {
   const s = SIZE[size];
-  const baseColour = onDark ? "text-white" : "text-slate-900";
-  const kColour = mono ? baseColour : "text-primary-600";
-  const tailColour = mono ? baseColour : onDark ? "text-white" : "text-slate-900";
+
+  const kColour = inverse
+    ? "text-[#f0ead8]"
+    : mono
+      ? "text-foreground"
+      : "text-primary-600";
+  const tailColour = inverse ? "text-[#f0ead8]" : "text-foreground";
+  const dotColour = inverse ? "bg-[#f0ead8]/80" : "bg-accent";
 
   const inner = (
-    <span className={cn("inline-flex items-baseline font-bold tracking-tight", s.text, className)}>
+    <span className={cn("group/logo inline-flex items-baseline font-bold tracking-tight", s.text, className)}>
       <span className={kColour}>K</span>
       <span className={cn("font-bold", tailColour)}>newtons</span>
       <span
         aria-hidden
         className={cn(
-          "self-end rounded-full bg-accent",
+          "self-end rounded-full transition-transform duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/logo:scale-[1.4]",
+          dotColour,
           s.dot,
           s.gap,
-          mono && "opacity-70",
         )}
       />
     </span>

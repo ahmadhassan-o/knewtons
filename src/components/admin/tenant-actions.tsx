@@ -84,6 +84,7 @@ function ExtendTrialDialog({ institutionId }: { institutionId: string }) {
             Cancel
           </Button>
           <Button
+            variant="action"
             disabled={mut.isPending || !Number(days)}
             onClick={() => mut.mutate({ institutionId, daysToAdd: Number(days) })}
           >
@@ -153,6 +154,7 @@ function ChangePlanDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           <Button
+            variant="action"
             disabled={mut.isPending || !planCode}
             onClick={() => mut.mutate({ institutionId, planCode, notes: notes || undefined })}
           >
@@ -217,7 +219,7 @@ function SetStatusDialog({ institutionId, currentStatus }: { institutionId: stri
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button disabled={mut.isPending} onClick={() => mut.mutate({ institutionId, status, notes: notes || undefined })}>
+          <Button variant="action" disabled={mut.isPending} onClick={() => mut.mutate({ institutionId, status, notes: notes || undefined })}>
             {mut.isPending ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>
@@ -239,7 +241,7 @@ function ImpersonateButton({ institutionId, institutionName }: { institutionId: 
     mut.mutate({ institutionId });
   }
   return (
-    <Button onClick={start} disabled={mut.isPending}>
+    <Button variant="action" onClick={start} disabled={mut.isPending}>
       {mut.isPending ? "Starting…" : "Impersonate"}
     </Button>
   );

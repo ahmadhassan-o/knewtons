@@ -1,6 +1,6 @@
-// Coloured pill for subscription / institution statuses. Uses the brand
-// semantic tokens: success for active, info for trialing, warning for past
-// due, danger for cancelled/expired, muted for suspended.
+// Coloured pill for subscription / institution statuses. Maps to the brand
+// semantic tokens (success/info/warning/danger). Suspended uses a neutral
+// background to read as "off" rather than red.
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +19,7 @@ const STYLES: Record<string, string> = {
   past_due: "bg-warning-bg text-warning-fg ring-warning/20",
   cancelled: "bg-danger-bg text-danger-fg ring-danger/20",
   expired: "bg-danger-bg text-danger-fg ring-danger/20",
-  suspended: "bg-muted text-muted-foreground ring-border",
+  suspended: "bg-background-subtle text-tertiary-foreground ring-border-soft",
 };
 
 const LABELS: Record<string, string> = {
@@ -32,7 +32,7 @@ const LABELS: Record<string, string> = {
 };
 
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
-  const style = STYLES[status] ?? "bg-muted text-muted-foreground ring-border";
+  const style = STYLES[status] ?? "bg-background-subtle text-tertiary-foreground ring-border-soft";
   const label = LABELS[status] ?? status;
   return (
     <span
