@@ -1,5 +1,11 @@
 // Drizzle client + a long-lived pg pool. Re-use across requests; do not create
 // a new client per request or you will exhaust connection slots.
+if (!process.env.DATABASE_URL) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { config } = require("dotenv");
+  config({ path: ".env.local", override: true });
+  config({ path: ".env" });
+}
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { env } from "@/env";
