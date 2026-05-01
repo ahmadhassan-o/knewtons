@@ -31,10 +31,19 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
-.env*
+.env
+.env.local
+.env*.local
+!.env.local.example
 
 # vercel
 .vercel
+
+# drizzle (keep migrations checked in; ignore studio/temp output)
+.drizzle/
+
+# local Claude/IDE workspace artifacts
+.claude/
 
 # typescript
 *.tsbuildinfo

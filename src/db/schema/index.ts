@@ -1,0 +1,6 @@
+// Aggregator: drizzle-kit reads schema from this file and the rest of the app
+// imports table refs from `@/db/schema`.
+export * from "./auth";
+export * from "./institutions";
+export * from "./branches";
+export * from "./memberships";
