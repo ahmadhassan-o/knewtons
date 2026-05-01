@@ -8,6 +8,8 @@
   /* Surfaces */
   --color-background: var(--background);
   --color-background-subtle: var(--background-subtle);
+  --color-background-admin: var(--background-admin);
+  --color-background-admin-subtle: var(--background-admin-subtle);
   --color-card: var(--card);
   --color-card-elevated: var(--card-elevated);
   --color-foreground: var(--foreground);
@@ -26,6 +28,7 @@
   --color-border: var(--border);
   --color-border-soft: var(--border-soft);
   --color-border-strong: var(--border-strong);
+  --color-border-admin: var(--border-admin);
   --color-input: var(--input);
   --color-ring: var(--ring);
 
@@ -78,9 +81,12 @@
 }
 
 :root {
-  /* Page surfaces — Oat ramp */
+  /* Page surfaces — Oat ramp (used by marketing + auth) */
   --background: #f0ead8;
   --background-subtle: #fbf8ed;
+  /* Admin surfaces — much lighter so long sessions don't fatigue. */
+  --background-admin: #fdfcf6;
+  --background-admin-subtle: #ffffff;
   --card: #ffffff;
   --card-elevated: #ffffff;
 
@@ -94,6 +100,8 @@
   --border: #dcd4b8;
   --border-soft: #e8e0c8;
   --border-strong: #b3a988;
+  /* Admin uses a softer border so cards on the near-white surface don't shout. */
+  --border-admin: #ece7d5;
   --input: #dcd4b8;
 
   /* Primary — Moss ramp */

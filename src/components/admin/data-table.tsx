@@ -21,7 +21,7 @@ export function DataTable({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-border-soft bg-card shadow-[0_1px_0_rgba(20,26,16,0.03)]",
+        "overflow-hidden rounded-xl border border-admin bg-card shadow-[0_1px_0_rgba(20,26,16,0.03)]",
         className,
       )}
     >

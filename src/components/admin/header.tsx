@@ -33,7 +33,7 @@ export function AdminHeader({ userName, userEmail }: { userName: string; userEma
     router.refresh();
   }
   return (
-    <header className="flex h-16 items-center justify-between border-b border-border-soft bg-card px-8">
+    <header className="flex h-16 items-center justify-between border-b border-admin bg-card px-8">
       <span className="text-sm text-muted-foreground">Knewtons control panel</span>
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="icon" aria-label="Settings">

@@ -80,7 +80,7 @@ export function CreateTenantForm() {
               </p>
             </div>
           ) : (
-            <p className="rounded-lg border border-border-soft bg-background-subtle p-4 text-sm text-foreground">
+            <p className="rounded-lg border border-admin bg-background-subtle p-4 text-sm text-foreground">
               Owner <strong>{r.ownerEmail}</strong> already had an account; no temp password generated.
             </p>
           )}

@@ -53,7 +53,7 @@ export function PlanEditor({
             {items.map((f) => (
               <label
                 key={f.code}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border border-border-soft bg-card px-3 py-2 transition-colors hover:border-primary-600 hover:bg-primary-50/40"
+                className="flex cursor-pointer items-start gap-3 rounded-lg border border-admin bg-card px-3 py-2 transition-colors hover:border-primary-600 hover:bg-primary-50/40"
               >
                 <input
                   type="checkbox"

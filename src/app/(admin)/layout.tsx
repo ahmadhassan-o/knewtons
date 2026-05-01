@@ -27,7 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!row?.isPlatformAdmin) redirect("/dashboard?error=forbidden");
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen bg-background-admin text-foreground">
       <AdminSidebar />
       <div className="flex flex-1 flex-col">
         <AdminHeader userName={row.name} userEmail={row.email} />

@@ -30,7 +30,7 @@ export function AnimatedTableRow({
     <motion.tr
       variants={staggerItem}
       className={
-        "border-b border-border-soft transition-colors hover:bg-primary-50/60 " + (className ?? "")
+        "border-b border-admin transition-colors hover:bg-primary-50/60 " + (className ?? "")
       }
     >
       {children}

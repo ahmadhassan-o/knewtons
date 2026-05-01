@@ -23,7 +23,7 @@ export function EmptyState({
     return (
       <div
         className={cn(
-          "flex items-center justify-between rounded-lg border border-dashed border-border bg-background-subtle px-4 py-3 text-sm",
+          "flex items-center justify-between rounded-lg border border-dashed border-admin bg-background-admin-subtle px-4 py-3 text-sm",
           className,
         )}
       >
@@ -44,7 +44,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-xl border border-border-soft bg-card px-6 py-12 text-center",
+        "flex flex-col items-center justify-center rounded-xl border border-admin bg-card px-6 py-12 text-center",
         className,
       )}
     >

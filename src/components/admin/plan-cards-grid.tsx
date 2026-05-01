@@ -39,7 +39,7 @@ export function PlanCardsGrid({ plans }: { plans: PlanCard[] }) {
               "relative flex flex-col rounded-xl border bg-card p-6 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-shadow hover:shadow-[0_10px_28px_-14px_rgba(61,74,53,0.22)] " +
               (isPopular
                 ? "border-accent ring-2 ring-accent/40 lg:scale-[1.03]"
-                : "border-border-soft hover:border-primary-600")
+                : "border-admin hover:border-primary-600")
             }
           >
             {isPopular && (
@@ -77,7 +77,7 @@ export function PlanCardsGrid({ plans }: { plans: PlanCard[] }) {
                 )}
               </span>
             </div>
-            <ul className="mt-5 flex-1 space-y-2 border-t border-border-soft pt-4">
+            <ul className="mt-5 flex-1 space-y-2 border-t border-admin pt-4">
               {p.featureNames.length === 0 ? (
                 <li className="text-xs text-tertiary-foreground">No features assigned.</li>
               ) : (

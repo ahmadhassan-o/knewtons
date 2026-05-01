@@ -11,6 +11,9 @@ export function AnimatedCounter({
   duration = 1.6,
   prefix = "",
   suffix = "",
+  /** BCP-47 locale for grouping. Pass "en-IN" for the Pakistani lakh
+      comma pattern (1,28,500). Defaults to en-US grouping. */
+  locale,
   className,
 }: {
   from?: number;
@@ -18,6 +21,7 @@ export function AnimatedCounter({
   duration?: number;
   prefix?: string;
   suffix?: string;
+  locale?: string;
   className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -43,7 +47,7 @@ export function AnimatedCounter({
   return (
     <span ref={ref} className={className}>
       {prefix}
-      {display.toLocaleString()}
+      {display.toLocaleString(locale)}
       {suffix}
     </span>
   );

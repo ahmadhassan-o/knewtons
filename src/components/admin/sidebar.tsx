@@ -20,8 +20,8 @@ const NAV = [
 export function AdminSidebar() {
   const pathname = usePathname();
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-border-soft bg-card">
-      <div className="flex h-16 items-center border-b border-border-soft px-5">
+    <aside className="flex w-60 shrink-0 flex-col border-r border-admin bg-card">
+      <div className="flex h-16 items-center border-b border-admin px-5">
         <Logo size="md" href="/admin" />
       </div>
       <div className="px-4 pt-4">

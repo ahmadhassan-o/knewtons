@@ -44,7 +44,7 @@ export function MetricCard({
       transition={{ duration: 0.32, delay: 0.05 * index, ease: [0.16, 1, 0.3, 1] }}
       whileHover={{ y: -2 }}
       className={cn(
-        "group/metric relative rounded-xl border border-border-soft bg-card p-5 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-shadow hover:shadow-[0_8px_24px_-12px_rgba(61,74,53,0.18)]",
+        "group/metric relative rounded-xl border border-admin bg-card p-5 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-shadow hover:shadow-[0_8px_24px_-12px_rgba(61,74,53,0.18)]",
         className,
       )}
     >
