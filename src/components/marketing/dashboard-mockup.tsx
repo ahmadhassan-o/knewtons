@@ -1,20 +1,14 @@
 // Hero dashboard mockup — a real running tenant dashboard, not a screenshot.
-// Built fresh: every region has continuous micro-activity. The vouchers list
-// streams gently (Pending → Paid → swap a new Pending in at top), the chart
-// nudges its later bars every few seconds, the "active students" counter
-// ticks up every 8 seconds, and the floating notification cycles through
-// realistic admin events. Hover any row/bar/card for tactile feedback; pause
-// the voucher stream by hovering it. All live behaviour is gated by
-// useReducedMotion — frozen at the initial state when the user prefers
-// reduced motion.
+// Continuous micro-activity throughout: voucher list streams (Pending → Paid →
+// swap a fresh Pending in at top), chart bars nudge every 6s, the active-
+// students counter ticks every 8s, the floating notification cycles every
+// 12s and expands into a macOS-style stack on click. All live behaviour is
+// gated by useReducedMotion — frozen at the at-rest state when the user
+// prefers reduced motion.
 "use client";
 import * as React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-} from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Bell,
   Check,
@@ -26,20 +20,25 @@ import {
   TrendingUp,
   Users,
   ClipboardList,
+  Star,
+  X,
+  MessageSquare,
 } from "lucide-react";
 import { AnimatedCounter } from "@/components/marketing/animated-counter";
 
-// Pakistani lakh formatter ("en-IN" → 1,28,500). Used both for stat cards
-// and the chart tooltip / day labels.
+// Pakistani lakh formatter ("en-IN" → 1,28,500). Used for stat cards, the
+// chart hover tooltip, and voucher amounts.
 const fmtIN = new Intl.NumberFormat("en-IN");
 const formatPKR = (n: number) => `Rs ${fmtIN.format(n)}`;
 
 // ── Chart ────────────────────────────────────────────────────────────────────
 const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"] as const;
 const DAY_FULL = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
-const PEAK = 145000; // Rs 1,45,000 ≈ 100% bar height
-const INITIAL_BARS = [42, 60, 88, 54, 72, 96, 38]; // realistic-looking week
-const dayValueFromHeight = (pct: number) => Math.round((pct / 100) * PEAK);
+const CHART_HEIGHT = 120; // px — bar canvas height (h-[120px] equivalent).
+const PEAK = 145000; // Rs 1,45,000 ≈ tallest bar.
+// Deterministic initial bar heights (in px). Range 30–95 per spec.
+const INITIAL_BARS_PX = [44, 64, 92, 56, 76, 95, 38];
+const dayValueFromPx = (px: number) => Math.round((px / CHART_HEIGHT) * PEAK);
 
 // ── Vouchers ─────────────────────────────────────────────────────────────────
 type VoucherStatus = "Pending" | "Paid" | "Overdue";
@@ -50,18 +49,17 @@ type Voucher = {
   klass: string;
   amount: number;
   status: VoucherStatus;
-  ref: string; // voucher reference, shown on click flash
+  ref: string;
 };
 
 const INITIAL_VOUCHERS: Voucher[] = [
-  // Top row is Pending so the live morph (Pending → Paid) plays on first view.
+  // Top row Pending so the live morph plays on first view.
   { id: "v-ar", initials: "AR", name: "Ali Raza", klass: "Grade 7-A", amount: 13800, status: "Pending", ref: "VR-2403-1284" },
   { id: "v-fk", initials: "FK", name: "Fatima Khan", klass: "Grade 9", amount: 18500, status: "Paid", ref: "VR-2403-1283" },
   { id: "v-ma", initials: "MA", name: "Muhammad Ahmad", klass: "Grade 5", amount: 9200, status: "Paid", ref: "VR-2403-1282" },
   { id: "v-sh", initials: "SH", name: "Sara Hassan", klass: "Grade 11 Pre-Med", amount: 22000, status: "Overdue", ref: "VR-2403-1281" },
 ];
 
-// Names that stream in over time. Looped with a counter so SSR + client align.
 const VOUCHER_QUEUE: Omit<Voucher, "id">[] = [
   { initials: "HK", name: "Hira Khan", klass: "Grade 8-B", amount: 14200, status: "Pending", ref: "VR-2403-1285" },
   { initials: "BA", name: "Bilal Ahmed", klass: "Grade 10", amount: 17500, status: "Pending", ref: "VR-2403-1286" },
@@ -71,16 +69,27 @@ const VOUCHER_QUEUE: Omit<Voucher, "id">[] = [
 ];
 
 // ── Notifications ────────────────────────────────────────────────────────────
-const NOTIFICATIONS: { title: string; sub: string }[] = [
-  { title: "3 vouchers generated", sub: "just now · Grade 9" },
-  { title: "5 attendances marked", sub: "2m ago · Grade 7-A" },
-  { title: "Fee voucher paid", sub: "Ali Raza · Rs 13,800" },
-  { title: "1 new admission inquiry", sub: "4m ago" },
-  { title: "WhatsApp sent to 42 parents", sub: "Fee reminders" },
+type Notif = {
+  icon: "check" | "star" | "msg";
+  title: string;
+  sub: string;
+  time: string;
+};
+const NOTIFICATIONS: Notif[] = [
+  { icon: "check", title: "3 vouchers generated", sub: "Grade 9", time: "just now" },
+  { icon: "check", title: "5 attendances marked", sub: "Grade 7-A", time: "2m ago" },
+  { icon: "check", title: "Fee paid: Ali Raza", sub: "Rs 13,800", time: "4m ago" },
+  { icon: "star", title: "1 new admission inquiry", sub: "Grade 6", time: "7m ago" },
+  { icon: "msg", title: "WhatsApp sent to 42 parents", sub: "Fee reminders", time: "12m ago" },
 ];
 
 // ── Quick actions ────────────────────────────────────────────────────────────
-const ACTIONS: { label: string; tone: "moss" | "oat" | "ghost"; icon: React.ReactNode }[] = [
+type QuickAction = {
+  label: string;
+  tone: "moss" | "oat" | "ghost";
+  icon: React.ReactNode;
+};
+const ACTIONS: QuickAction[] = [
   { label: "Generate vouchers", tone: "moss", icon: <Receipt className="size-3.5" /> },
   { label: "Mark attendance", tone: "oat", icon: <ClipboardCheck className="size-3.5" /> },
   { label: "Send reminders", tone: "oat", icon: <Send className="size-3.5" /> },
@@ -130,9 +139,6 @@ export function DashboardMockup({ className }: { className?: string }) {
               <VouchersList reduced={!!reduced} />
             </div>
           </div>
-
-          {/* Progress ring — bottom-right. */}
-          <ProgressRing reduced={!!reduced} />
         </div>
 
         {/* Floating notification — outside the frame, top-right. */}
@@ -177,6 +183,15 @@ function MiniHeader() {
 
 // ─── Quick actions row ───────────────────────────────────────────────────────
 function QuickActions() {
+  const [tooltipFor, setTooltipFor] = useState<string | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function flash(label: string) {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setTooltipFor(label);
+    timerRef.current = setTimeout(() => setTooltipFor(null), 1500);
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {ACTIONS.map((a) => {
@@ -187,20 +202,39 @@ function QuickActions() {
               ? "bg-background-subtle text-foreground hover:bg-primary-50"
               : "bg-card border border-border-soft text-foreground hover:bg-primary-50";
         return (
-          <motion.button
-            key={a.label}
-            type="button"
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className={
-              "inline-flex items-center gap-1 rounded-full px-2.5 py-[3px] text-[11px] font-medium transition-shadow hover:shadow-[0_6px_14px_-8px_rgba(61,74,53,0.35)] " +
-              tone
-            }
-          >
-            <span className="text-current">{a.icon}</span>
-            <span>{a.label}</span>
-          </motion.button>
+          <div key={a.label} className="relative">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.96 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              onClick={() => flash(a.label)}
+              className={
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-[3px] text-[11px] font-medium transition-shadow hover:shadow-[0_6px_14px_-8px_rgba(61,74,53,0.35)] " +
+                tone
+              }
+            >
+              <span className="text-current">{a.icon}</span>
+              <span>{a.label}</span>
+            </motion.button>
+            <AnimatePresence>
+              {tooltipFor === a.label && (
+                <motion.div
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="pointer-events-none absolute -top-9 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-[#f0ead8] shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
+                >
+                  Coming soon — sign up to access
+                  <span
+                    aria-hidden
+                    className="absolute left-1/2 top-full -translate-x-1/2 border-x-4 border-t-4 border-x-transparent border-t-foreground"
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         );
       })}
     </div>
@@ -209,7 +243,7 @@ function QuickActions() {
 
 // ─── Stat row ────────────────────────────────────────────────────────────────
 function StatRow({ reduced }: { reduced: boolean }) {
-  // "Active students" ticks up by 1 every 8 seconds — soft live behaviour.
+  // "Active students" ticks up by 1 every 8 seconds.
   const [students, setStudents] = useState(1247);
   useEffect(() => {
     if (reduced) return;
@@ -307,24 +341,33 @@ function StatCard({
 
 // ─── Fee chart ───────────────────────────────────────────────────────────────
 function FeeChart({ reduced }: { reduced: boolean }) {
-  const [bars, setBars] = useState<number[]>(INITIAL_BARS);
+  // Heights in PIXELS, not %. Percentages on flex children with no explicit
+  // parent height collapse to 0 — that was the visible bug. Pixel heights
+  // referenced against CHART_HEIGHT keep the chart deterministic and SSR-safe.
+  const [bars, setBars] = useState<number[]>(INITIAL_BARS_PX);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const tickRef = useRef(0); // deterministic-ish picker for the live bar nudge
 
-  // Every 6s, bump one of the last two bars by ~5% so the chart reads as
-  // "live data updating." Uses Math.random — only fires after mount, so no
-  // hydration mismatch.
   useEffect(() => {
     if (reduced) return;
     const id = setInterval(() => {
       setBars((b) => {
-        const idx = Math.random() < 0.5 ? 5 : 6; // bias: Sat / Sun
+        // Bias toward last two bars (Sat/Sun), alternate between them.
+        const idx = tickRef.current % 2 === 0 ? 5 : 6;
+        tickRef.current += 1;
         const next = [...b];
-        next[idx] = Math.min(100, next[idx] + 5);
+        // Bump by ~5% of CHART_HEIGHT (~6px). Cap at 95% so we never blow the canvas.
+        next[idx] = Math.min(Math.round(CHART_HEIGHT * 0.95), next[idx] + 6);
         return next;
       });
     }, 6000);
     return () => clearInterval(id);
   }, [reduced]);
+
+  // Progress strip values — stable.
+  const progressTarget = 150000;
+  const progressCollected = 130500; // 87% of target
+  const progressPct = Math.round((progressCollected / progressTarget) * 100);
 
   return (
     <div className="col-span-7 rounded-xl border border-border-soft bg-card p-3.5">
@@ -338,7 +381,8 @@ function FeeChart({ reduced }: { reduced: boolean }) {
         </span>
       </div>
 
-      <div className="relative mt-3 h-28">
+      {/* Chart canvas — fixed pixel height; bars use explicit pixel height too. */}
+      <div className="relative mt-3" style={{ height: CHART_HEIGHT }}>
         {/* Grid lines */}
         <div aria-hidden className="absolute inset-0 flex flex-col justify-between">
           {[0, 1, 2, 3].map((i) => (
@@ -351,16 +395,20 @@ function FeeChart({ reduced }: { reduced: boolean }) {
           {bars.map((h, i) => (
             <div
               key={i}
-              className="relative flex-1"
+              className="relative flex h-full flex-1 items-end"
               onMouseEnter={() => setHoverIdx(i)}
               onMouseLeave={() => setHoverIdx((x) => (x === i ? null : x))}
             >
               <motion.div
-                initial={reduced ? { height: `${h}%` } : { height: 0 }}
-                whileInView={{ height: `${h}%` }}
-                animate={{ height: `${h}%` }}
+                initial={reduced ? { height: h } : { height: 0 }}
+                whileInView={{ height: h }}
+                animate={{ height: h }}
                 viewport={{ once: true, margin: "-50px" }}
-                transition={{ duration: 0.6, delay: reduced ? 0 : 0.3 + i * 0.07, ease: [0.16, 1, 0.3, 1] }}
+                transition={{
+                  duration: 0.6,
+                  delay: reduced ? 0 : 0.3 + i * 0.07,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
                 className="w-full rounded-t-md bg-gradient-to-t from-primary-700 to-primary-500"
               />
               <AnimatePresence>
@@ -370,9 +418,9 @@ function FeeChart({ reduced }: { reduced: boolean }) {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 4 }}
                     transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                    className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-[#f0ead8] shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
+                    className="pointer-events-none absolute -top-9 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-[#f0ead8] shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
                   >
-                    {DAY_FULL[i]} · {formatPKR(dayValueFromHeight(h))}
+                    {DAY_FULL[i]} · {formatPKR(dayValueFromPx(h))}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -388,6 +436,27 @@ function FeeChart({ reduced }: { reduced: boolean }) {
           </span>
         ))}
       </div>
+
+      {/* Inline progress strip — replaces the standalone progress ring. */}
+      <div className="mt-3 border-t border-border-soft pt-2.5">
+        <div className="flex items-center justify-between text-[10px]">
+          <span className="font-medium text-foreground">
+            <span className="text-primary-700">{progressPct}%</span> collected
+          </span>
+          <span className="text-tertiary-foreground">
+            target {formatPKR(progressTarget)}
+          </span>
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-primary-100">
+          <motion.div
+            initial={reduced ? { width: `${progressPct}%` } : { width: 0 }}
+            whileInView={{ width: `${progressPct}%` }}
+            viewport={{ once: true, margin: "-50px" }}
+            transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
+            className="h-full rounded-full bg-gradient-to-r from-primary-600 to-primary-400"
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -400,7 +469,6 @@ function VouchersList({ reduced }: { reduced: boolean }) {
   const [flashing, setFlashing] = useState<string | null>(null);
   const queueRef = useRef(0);
 
-  // State machine: top-row Pending → (4s) Paid → (8s) swap a fresh Pending in.
   useEffect(() => {
     if (reduced || paused) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -409,9 +477,7 @@ function VouchersList({ reduced }: { reduced: boolean }) {
         setVouchers((v) => {
           if (v.length === 0) return v;
           const [head, ...rest] = v;
-          if (head.status === "Pending") {
-            return [{ ...head, status: "Paid" }, ...rest];
-          }
+          if (head.status === "Pending") return [{ ...head, status: "Paid" }, ...rest];
           return v;
         });
         setPhase("awaiting-swap");
@@ -420,11 +486,7 @@ function VouchersList({ reduced }: { reduced: boolean }) {
       timer = setTimeout(() => {
         const template = VOUCHER_QUEUE[queueRef.current % VOUCHER_QUEUE.length];
         queueRef.current += 1;
-        const nextRow: Voucher = {
-          ...template,
-          // Stable-but-unique id so AnimatePresence reorders cleanly.
-          id: `${template.initials}-${queueRef.current}`,
-        };
+        const nextRow: Voucher = { ...template, id: `${template.initials}-${queueRef.current}` };
         setVouchers((v) => [nextRow, ...v.slice(0, -1)]);
         setPhase("awaiting-paid");
       }, 8000);
@@ -447,7 +509,9 @@ function VouchersList({ reduced }: { reduced: boolean }) {
     >
       <div className="mb-2 flex items-center justify-between">
         <div className="text-xs font-semibold text-foreground">Recent vouchers</div>
-        <span className="text-[10px] text-tertiary-foreground">{paused ? "paused" : "today"}</span>
+        <span className="text-[10px] text-tertiary-foreground">
+          {paused ? "paused" : "today"}
+        </span>
       </div>
       <ul className="relative space-y-1.5">
         <AnimatePresence initial={false}>
@@ -498,9 +562,6 @@ function VouchersList({ reduced }: { reduced: boolean }) {
 }
 
 function StatusPill({ status }: { status: VoucherStatus }) {
-  // Sits above the row so the morph (Pending → Paid) reads as a single fluid
-  // transition. Layout shared via layoutId so the pill itself slides; check
-  // icon swaps in via AnimatePresence with a brief moss glow.
   return (
     <motion.span
       layout
@@ -524,112 +585,150 @@ function StatusPill({ status }: { status: VoucherStatus }) {
           </motion.span>
         )}
       </AnimatePresence>
-      <motion.span
-        key={status}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.18 }}
-      >
+      <motion.span key={status} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>
         {status}
       </motion.span>
     </motion.span>
   );
 }
 
-// ─── Floating notification ───────────────────────────────────────────────────
+// ─── Floating notification (collapsible macOS-style) ─────────────────────────
 function FloatingNotification({ reduced }: { reduced: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const [idx, setIdx] = useState(0);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // Cycle messages while collapsed; pause when expanded so the user can read.
   useEffect(() => {
-    if (reduced) return;
-    const id = setInterval(() => {
-      setIdx((i) => (i + 1) % NOTIFICATIONS.length);
-    }, 12000);
+    if (reduced || expanded) return;
+    const id = setInterval(() => setIdx((i) => (i + 1) % NOTIFICATIONS.length), 12000);
     return () => clearInterval(id);
-  }, [reduced]);
+  }, [reduced, expanded]);
+
+  // Click outside closes the expanded panel.
+  useEffect(() => {
+    if (!expanded) return;
+    function onPointer(e: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setExpanded(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, [expanded]);
 
   const current = NOTIFICATIONS[idx];
 
   return (
-    <motion.div
-      initial={reduced ? { opacity: 1, rotate: 2 } : { opacity: 0, y: -12, rotate: 6 }}
-      whileInView={{ opacity: 1, y: 0, rotate: 2 }}
-      viewport={{ once: true, margin: "-50px" }}
-      transition={{ duration: 0.5, delay: 1.0, ease: [0.16, 1, 0.3, 1] }}
-      className="absolute -right-4 -top-6 z-10 hidden items-center gap-2.5 rounded-xl border border-border-soft bg-card px-3.5 py-2.5 shadow-[0_18px_40px_-22px_rgba(20,26,16,0.45)] sm:flex"
-    >
-      <span className="grid size-7 place-items-center rounded-full bg-success-bg">
-        <Check className="size-3.5 text-success-fg" />
-      </span>
-      <div className="min-w-[160px]">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={idx}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <div className="text-[12px] font-semibold leading-tight text-foreground">{current.title}</div>
-            <div className="text-[10px] leading-tight text-tertiary-foreground">{current.sub}</div>
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      <span className="km-pulse ml-1 inline-block size-1.5 rounded-full bg-primary-600" />
-    </motion.div>
-  );
-}
-
-// ─── Progress ring ───────────────────────────────────────────────────────────
-function ProgressRing({ reduced }: { reduced: boolean }) {
-  const [hovered, setHovered] = useState(false);
-  const target = 87;
-  const radius = 22;
-  const circumference = 2 * Math.PI * radius;
-  // strokeDashoffset goes from `circumference` (empty) to 0 (full).
-  const offset = useMemo(() => circumference * (1 - target / 100), [circumference, target]);
-
-  return (
     <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className="absolute bottom-3 right-3 grid size-[60px] place-items-center"
-      title="87% of expected fees collected"
+      ref={wrapperRef}
+      className="absolute -right-4 -top-6 z-30 hidden sm:block"
     >
-      <svg viewBox="0 0 60 60" className="absolute inset-0">
-        <circle cx="30" cy="30" r={radius} fill="none" stroke="var(--primary-100)" strokeWidth={hovered ? 5 : 4} />
-        <motion.circle
-          cx="30"
-          cy="30"
-          r={radius}
-          fill="none"
-          stroke="var(--primary-600)"
-          strokeWidth={hovered ? 5 : 4}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          initial={reduced ? { strokeDashoffset: offset } : { strokeDashoffset: circumference }}
-          whileInView={{ strokeDashoffset: offset }}
-          viewport={{ once: true, margin: "-50px" }}
-          transition={{ duration: 1.5, ease: [0.16, 1, 0.3, 1] }}
-          transform="rotate(-90 30 30)"
-        />
-      </svg>
-      <div className="relative text-center leading-tight">
-        <div className="text-[12px] font-bold text-foreground">87%</div>
-        <div className="text-[7px] uppercase tracking-[0.12em] text-tertiary-foreground">collected</div>
-      </div>
-      <AnimatePresence>
-        {hovered && (
-          <motion.div
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.16 }}
-            className="pointer-events-none absolute -top-7 right-0 whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-[10px] font-medium text-[#f0ead8] shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
+      <AnimatePresence mode="wait" initial={false}>
+        {!expanded ? (
+          <motion.button
+            key="single"
+            type="button"
+            onClick={() => setExpanded(true)}
+            initial={reduced ? { opacity: 1, rotate: 2 } : { opacity: 0, y: -12, rotate: 6 }}
+            animate={{ opacity: 1, y: 0, rotate: 2 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+            className="flex items-center gap-2.5 rounded-xl border border-border-soft bg-card px-3.5 py-2.5 text-left shadow-[0_18px_40px_-22px_rgba(20,26,16,0.45)] hover:shadow-[0_22px_50px_-22px_rgba(20,26,16,0.55)]"
           >
-            87% of expected fees
+            <NotifIcon kind={current.icon} />
+            <div className="min-w-[160px]">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={idx}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  <div className="text-[12px] font-semibold leading-tight text-foreground">
+                    {current.title}
+                  </div>
+                  <div className="text-[10px] leading-tight text-tertiary-foreground">
+                    {current.time} · {current.sub}
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+            <span className="km-pulse ml-1 inline-block size-1.5 rounded-full bg-primary-600" />
+          </motion.button>
+        ) : (
+          <motion.div
+            key="stack"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="w-[260px] space-y-1.5"
+          >
+            {/* Header strip with close button. */}
+            <div className="flex items-center justify-between rounded-md bg-foreground/5 px-2 py-1">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                Activity
+              </span>
+              <button
+                type="button"
+                aria-label="Close notifications"
+                onClick={() => setExpanded(false)}
+                className="grid size-5 place-items-center rounded-md text-tertiary-foreground hover:bg-card hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+            {NOTIFICATIONS.map((n, i) => (
+              <motion.div
+                key={n.title}
+                initial={reduced ? false : { opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.28,
+                  delay: reduced ? 0 : i * 0.05,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                className="flex items-start gap-2.5 rounded-lg bg-card p-3 shadow-[0_10px_26px_-18px_rgba(20,26,16,0.35)]"
+              >
+                <NotifIcon kind={n.icon} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] font-semibold leading-tight text-foreground">
+                    {n.title}
+                  </div>
+                  <div className="truncate text-[10px] leading-tight text-tertiary-foreground">
+                    {n.sub}
+                  </div>
+                </div>
+                <span className="text-[9px] uppercase tracking-[0.1em] text-tertiary-foreground">
+                  {n.time}
+                </span>
+              </motion.div>
+            ))}
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function NotifIcon({ kind }: { kind: Notif["icon"] }) {
+  if (kind === "star")
+    return (
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent/20">
+        <Star className="size-3.5 fill-accent text-accent" />
+      </span>
+    );
+  if (kind === "msg")
+    return (
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-100">
+        <MessageSquare className="size-3.5 text-primary-700" />
+      </span>
+    );
+  return (
+    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-bg">
+      <Check className="size-3.5 text-success-fg" />
+    </span>
   );
 }
