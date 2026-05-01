@@ -111,7 +111,7 @@ export default async function TenantsListPage({
                   <TableCell>
                     <Link
                       href={`/admin/tenants/${row.institution.id}`}
-                      className="font-medium text-slate-900 hover:text-indigo-700"
+                      className="font-medium text-slate-900 hover:text-primary-700"
                     >
                       {row.institution.name}
                     </Link>

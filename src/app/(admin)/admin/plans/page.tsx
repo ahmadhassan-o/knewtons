@@ -50,7 +50,7 @@ export default async function PlansListPage() {
               <TableCell>
                 <Link
                   href={`/admin/plans/${p.id}`}
-                  className="font-medium text-slate-900 hover:text-indigo-700"
+                  className="font-medium text-slate-900 hover:text-primary-700"
                 >
                   {p.name}
                 </Link>

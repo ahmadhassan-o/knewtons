@@ -28,7 +28,7 @@ export default async function PlanEditPage({ params }: { params: Promise<{ id: s
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/admin/plans" className="text-xs text-slate-500 hover:text-indigo-700">
+        <Link href="/admin/plans" className="text-xs text-slate-500 hover:text-primary-700">
           ← All plans
         </Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">{plan.name}</h1>

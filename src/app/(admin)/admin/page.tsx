@@ -1,7 +1,7 @@
-// Platform-admin dashboard. The (admin) layout has already verified the user is
-// a platform admin, so this page can hit the DB directly without re-checking.
+// Platform-admin dashboard. The (admin) layout has already verified the user
+// is a platform admin, so this page can hit the DB directly without re-checking.
 import Link from "next/link";
-import { count, desc } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { institutions } from "@/db/schema/institutions";
 import { users } from "@/db/schema/auth";
@@ -35,7 +35,12 @@ export default async function AdminDashboardPage() {
 
   const statusMap = Object.fromEntries(statusCounts.map((r) => [r.status, Number(r.n)]));
 
-  const [{ totalUsers }] = await db.select({ totalUsers: count() }).from(users);
+  // Tenant users only — platform admins are infrastructure, not customers.
+  const [{ totalUsers }] = await db
+    .select({ totalUsers: count() })
+    .from(users)
+    .where(eq(users.isPlatformAdmin, false));
+
   const [{ totalBranches }] = await db.select({ totalBranches: count() }).from(branches);
 
   const recentSignups = await db
@@ -53,8 +58,8 @@ export default async function AdminDashboardPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Dashboard</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Health and signups across every Knewtons tenant.
         </p>
       </div>
@@ -63,21 +68,26 @@ export default async function AdminDashboardPage() {
         <MetricCard
           label="Total tenants"
           value={Number(totalInstitutions)}
+          trend={{ delta: "+0 this week", direction: "flat" }}
           hint={`${statusMap["active"] ?? 0} active · ${statusMap["trialing"] ?? 0} trialing`}
         />
         <MetricCard
           label="Trialing"
           value={statusMap["trialing"] ?? 0}
+          trend={{ delta: "+0 this week", direction: "flat" }}
           hint="Will convert or expire"
         />
         <MetricCard
           label="Total users"
           value={Number(totalUsers)}
+          trend={{ delta: "+0 this week", direction: "flat" }}
           hint="Across all tenants"
+          hintTitle="Across all tenants (excluding platform admins)"
         />
         <MetricCard
           label="Total branches"
           value={Number(totalBranches)}
+          trend={{ delta: "+0 this week", direction: "flat" }}
           hint="Schools/colleges + sub-branches"
         />
       </div>
@@ -86,16 +96,21 @@ export default async function AdminDashboardPage() {
         <div className="mb-3 flex items-end justify-between">
           <h2 className="text-base font-semibold text-slate-900">Recent signups</h2>
           <Link href="/admin/tenants">
-            <Button variant="outline" size="sm">All tenants</Button>
+            <Button variant="outline" size="sm">
+              All tenants
+            </Button>
           </Link>
         </div>
         {recentSignups.length === 0 ? (
           <EmptyState
-            title="No tenants yet"
+            size="compact"
+            title="No tenants yet."
             description="Create the first institution to get started."
             action={
               <Link href="/admin/tenants/new">
-                <Button>Create new tenant</Button>
+                <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary-700">
+                  Create new tenant
+                </Button>
               </Link>
             }
           />
@@ -115,16 +130,16 @@ export default async function AdminDashboardPage() {
                   <TableCell>
                     <Link
                       href={`/admin/tenants/${row.id}`}
-                      className="font-medium text-slate-900 hover:text-indigo-700"
+                      className="font-medium text-slate-900 hover:text-primary-700"
                     >
                       {row.name}
                     </Link>
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-slate-600">{row.slug}</TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">{row.slug}</TableCell>
                   <TableCell>
                     <StatusBadge status={row.subscriptionStatus} />
                   </TableCell>
-                  <TableCell className="text-right text-sm text-slate-500">
+                  <TableCell className="text-right text-sm text-muted-foreground">
                     {formatDate(row.createdAt)}
                   </TableCell>
                 </TableRow>

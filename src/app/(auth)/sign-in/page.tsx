@@ -1,5 +1,5 @@
 // Email/password sign-in. Uses Better-Auth's React client; on success it
-// redirects to /dashboard.
+// redirects to /dashboard. Branded card on a slate-50 page; no serif headings.
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,7 +8,15 @@ import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Logo } from "@/components/brand/logo";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -32,37 +40,72 @@ export default function SignInPage() {
   }
 
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>Sign in</CardTitle>
-          <CardDescription>Welcome back to Knewtons.</CardDescription>
+    <div className="flex min-h-screen flex-1 flex-col items-center justify-center bg-muted px-4 py-12">
+      <div className="mb-8">
+        <Logo size="lg" href="/" />
+      </div>
+      <Card className="w-full max-w-md border border-border bg-background shadow-sm">
+        <CardHeader className="text-center">
+          <CardTitle className="text-2xl font-bold tracking-tight text-slate-900">
+            Welcome back
+          </CardTitle>
+          <CardDescription className="text-slate-600">
+            Sign in to your Knewtons account.
+          </CardDescription>
         </CardHeader>
         <form onSubmit={onSubmit}>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                <Link
+                  href="#"
+                  className="text-xs font-medium text-primary-700 hover:text-primary-900"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger-fg">{error}</p>
+            )}
           </CardContent>
           <CardFooter className="flex flex-col gap-3">
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button
+              type="submit"
+              className="w-full bg-primary text-primary-foreground hover:bg-primary-700"
+              disabled={loading}
+            >
               {loading ? "Signing in…" : "Sign in"}
             </Button>
-            <p className="text-sm text-muted-foreground">
-              No account?{" "}
-              <Link href="/sign-up" className="underline">
-                Sign up
-              </Link>
-            </p>
           </CardFooter>
         </form>
       </Card>
+      <p className="mt-6 text-sm text-slate-600">
+        New to Knewtons?{" "}
+        <Link href="/sign-up" className="font-medium text-primary-700 hover:text-primary-900">
+          Sign up free →
+        </Link>
+      </p>
     </div>
   );
 }

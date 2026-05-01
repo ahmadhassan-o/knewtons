@@ -74,7 +74,11 @@ function ExtendTrialDialog({ institutionId }: { institutionId: string }) {
           <Label htmlFor="days">Days to add</Label>
           <Input id="days" type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} />
         </div>
-        {mut.error && <p className="text-sm text-rose-700">{mut.error.message}</p>}
+        {mut.error && (
+          <p className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger-fg">
+            {mut.error.message}
+          </p>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>
             Cancel
@@ -141,7 +145,11 @@ function ChangePlanDialog({
             <Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. paid via bank transfer 2026-05-15" />
           </div>
         </div>
-        {mut.error && <p className="text-sm text-rose-700">{mut.error.message}</p>}
+        {mut.error && (
+          <p className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger-fg">
+            {mut.error.message}
+          </p>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           <Button
@@ -202,7 +210,11 @@ function SetStatusDialog({ institutionId, currentStatus }: { institutionId: stri
             <Input id="status-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
-        {mut.error && <p className="text-sm text-rose-700">{mut.error.message}</p>}
+        {mut.error && (
+          <p className="rounded-md bg-danger-bg px-3 py-2 text-sm text-danger-fg">
+            {mut.error.message}
+          </p>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           <Button disabled={mut.isPending} onClick={() => mut.mutate({ institutionId, status, notes: notes || undefined })}>

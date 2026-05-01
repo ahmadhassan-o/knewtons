@@ -21,9 +21,9 @@ export function ImpersonationBanner({
     },
   });
   return (
-    <div className="sticky top-0 z-50 flex items-center justify-between gap-4 border-b border-amber-300 bg-amber-100 px-4 py-2 text-amber-900 shadow-sm">
+    <div className="sticky top-0 z-50 flex items-center justify-between gap-4 border-b border-warning/40 bg-warning-bg px-4 py-2 text-warning-fg shadow-sm">
       <div className="flex items-center gap-3 text-sm">
-        <span className="rounded-full bg-amber-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+        <span className="rounded-full bg-warning px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
           Impersonating
         </span>
         <span>
@@ -33,7 +33,7 @@ export function ImpersonationBanner({
       <Button
         size="sm"
         variant="outline"
-        className="border-amber-400 bg-white text-amber-900 hover:bg-amber-50"
+        className="border-warning/50 bg-white text-warning-fg hover:bg-background"
         disabled={mut.isPending}
         onClick={() => mut.mutate()}
       >

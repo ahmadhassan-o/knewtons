@@ -1,6 +1,6 @@
-// Coloured pill for subscription / institution statuses. The colour map is the
-// brand semantics agreed for admin: indigo for active, sky for trialing, amber
-// for past-due, rose for cancelled/expired, slate for unknown.
+// Coloured pill for subscription / institution statuses. Uses the brand
+// semantic tokens: success for active, info for trialing, warning for past
+// due, danger for cancelled/expired, muted for suspended.
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -14,12 +14,12 @@ type Status =
   | string;
 
 const STYLES: Record<string, string> = {
-  active: "bg-indigo-50 text-indigo-700 ring-indigo-200",
-  trialing: "bg-sky-50 text-sky-700 ring-sky-200",
-  past_due: "bg-amber-50 text-amber-800 ring-amber-200",
-  cancelled: "bg-rose-50 text-rose-700 ring-rose-200",
-  expired: "bg-rose-50 text-rose-700 ring-rose-200",
-  suspended: "bg-slate-100 text-slate-700 ring-slate-200",
+  active: "bg-success-bg text-success-fg ring-success/20",
+  trialing: "bg-info-bg text-info-fg ring-info/20",
+  past_due: "bg-warning-bg text-warning-fg ring-warning/20",
+  cancelled: "bg-danger-bg text-danger-fg ring-danger/20",
+  expired: "bg-danger-bg text-danger-fg ring-danger/20",
+  suspended: "bg-muted text-muted-foreground ring-border",
 };
 
 const LABELS: Record<string, string> = {
@@ -32,7 +32,7 @@ const LABELS: Record<string, string> = {
 };
 
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
-  const style = STYLES[status] ?? "bg-slate-100 text-slate-700 ring-slate-200";
+  const style = STYLES[status] ?? "bg-muted text-muted-foreground ring-border";
   const label = LABELS[status] ?? status;
   return (
     <span

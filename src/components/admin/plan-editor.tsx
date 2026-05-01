@@ -72,7 +72,7 @@ export function PlanEditor({
       ))}
 
       {mut.error && (
-        <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800">
+        <div className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg ring-1 ring-danger/20">
           {mut.error.message}
         </div>
       )}

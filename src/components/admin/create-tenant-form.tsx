@@ -68,14 +68,14 @@ export function CreateTenantForm() {
         </CardHeader>
         <CardContent className="space-y-4">
           {r.tempPassword ? (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-800">
+            <div className="rounded-lg bg-warning-bg p-4 ring-1 ring-warning/30">
+              <div className="text-xs font-bold uppercase tracking-wider text-warning-fg">
                 Temporary password — share manually
               </div>
-              <div className="mt-2 font-mono text-lg tracking-widest text-amber-900">
+              <div className="mt-2 font-mono text-lg tracking-widest text-warning-fg">
                 {r.tempPassword}
               </div>
-              <p className="mt-2 text-xs text-amber-800">
+              <p className="mt-2 text-xs text-warning-fg/90">
                 Sign-in: {r.ownerEmail}. This password will not be shown again — copy it now.
               </p>
             </div>
@@ -182,7 +182,7 @@ export function CreateTenantForm() {
       </Card>
 
       {createMutation.error && (
-        <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800">
+        <div className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg ring-1 ring-danger/20">
           {createMutation.error.message}
         </div>
       )}

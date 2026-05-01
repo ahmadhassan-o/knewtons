@@ -73,7 +73,7 @@ export default async function TenantDetailPage({
     <div className="space-y-8">
       <div className="flex items-end justify-between">
         <div>
-          <Link href="/admin/tenants" className="text-xs text-slate-500 hover:text-indigo-700">
+          <Link href="/admin/tenants" className="text-xs text-slate-500 hover:text-primary-700">
             ← All tenants
           </Link>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
