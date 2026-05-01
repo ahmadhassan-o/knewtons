@@ -76,7 +76,7 @@ export default async function TenantDetailPage({
           <Link href="/admin/tenants" className="text-xs text-muted-foreground hover:text-primary-600">
             ← All tenants
           </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="mt-1 text-xl font-bold tracking-tight text-foreground md:text-2xl">
             {institution.name}
           </h1>
           <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
@@ -163,7 +163,7 @@ export default async function TenantDetailPage({
       </div>
 
       <section>
-        <h2 className="mb-3 text-base font-semibold text-foreground">
+        <h2 className="mb-3 text-base font-semibold tracking-tight text-foreground md:text-lg">
           Branches ({branchRows.length})
         </h2>
         {branchRows.length === 0 ? (
@@ -195,7 +195,7 @@ export default async function TenantDetailPage({
       </section>
 
       <section>
-        <h2 className="mb-3 text-base font-semibold text-foreground">
+        <h2 className="mb-3 text-base font-semibold tracking-tight text-foreground md:text-lg">
           Members ({memberRows.length})
         </h2>
         {memberRows.length === 0 ? (

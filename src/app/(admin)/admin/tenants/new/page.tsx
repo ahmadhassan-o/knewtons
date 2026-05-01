@@ -7,7 +7,7 @@ export default function NewTenantPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Create new tenant</h1>
+        <h1 className="text-xl font-bold tracking-tight text-foreground md:text-2xl">Create new tenant</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Provisions an institution, the head-office branch, the owner user, and the initial subscription.
         </p>

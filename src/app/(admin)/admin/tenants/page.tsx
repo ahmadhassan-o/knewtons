@@ -72,7 +72,7 @@ export default async function TenantsListPage({
     <div className="space-y-6">
       <div className="flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Tenants</h1>
+          <h1 className="text-xl font-bold tracking-tight text-foreground md:text-2xl">Tenants</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {Number(total)} {Number(total) === 1 ? "institution" : "institutions"} on Knewtons.
           </p>

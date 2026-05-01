@@ -58,7 +58,7 @@ export default function SignUpPage() {
       >
         <Card className="border border-border-soft bg-card shadow-[0_8px_30px_-20px_rgba(20,26,16,0.18)]">
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl font-bold tracking-tight">Create your account</CardTitle>
+            <CardTitle className="text-xl font-bold tracking-tight md:text-2xl">Create your account</CardTitle>
             <CardDescription>Start setting up your institution on Knewtons.</CardDescription>
           </CardHeader>
           <form onSubmit={onSubmit}>

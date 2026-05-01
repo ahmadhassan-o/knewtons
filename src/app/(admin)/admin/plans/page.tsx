@@ -32,7 +32,7 @@ export default async function PlansListPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Plans</h1>
+        <h1 className="text-xl font-bold tracking-tight text-foreground md:text-2xl">Plans</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           The plans tenants subscribe to. Click a plan to edit its feature set.
         </p>

@@ -147,7 +147,7 @@ function Hero() {
           <AnimatedText
             text="Run your school or college, end-to-end."
             as="h1"
-            className="mt-4 max-w-2xl text-balance text-5xl font-bold leading-[1.05] text-foreground sm:text-6xl"
+            className="mt-4 max-w-2xl text-balance text-3xl font-bold leading-[1.08] tracking-tight text-foreground md:text-5xl lg:text-6xl"
             staggerMs={60}
             delayMs={120}
           />
@@ -156,7 +156,7 @@ function Hero() {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.7, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-6 max-w-[580px] text-[18px] leading-relaxed text-muted-foreground"
+            className="mt-6 max-w-md text-base leading-relaxed text-muted-foreground md:text-lg"
           >
             Knewtons handles admissions, fee vouchers, attendance, exams, and result cards — all
             the operations Pakistani schools and colleges actually need, in one platform.
@@ -170,7 +170,7 @@ function Hero() {
           >
             <Link
               href="/sign-up"
-              className="group/cta inline-flex items-center gap-2 rounded-lg bg-action px-5 py-3 text-[15px] font-medium text-action-foreground transition-all hover:-translate-y-px hover:bg-action-hover"
+              className="group/cta inline-flex items-center gap-2 rounded-lg bg-action px-5 py-3 text-sm font-medium text-action-foreground transition-all hover:-translate-y-px hover:bg-action-hover"
             >
               Start free 14-day trial
               <ArrowRight className="size-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/cta:translate-x-[3px]" />
@@ -231,7 +231,7 @@ function TrustStrip() {
             <AnimatedCounter
               to={s.to}
               suffix={s.suffix}
-              className="text-2xl font-bold tabular-nums text-primary-700"
+              className="text-3xl font-bold tabular-nums text-primary-700 md:text-4xl"
             />
             <span className="ml-2 text-sm text-primary-700/80">{s.label}</span>
           </div>
@@ -249,7 +249,7 @@ function FeatureGrid() {
           <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
             Why Knewtons
           </p>
-          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             Built for the way Pakistani institutions actually run.
           </h2>
         </motion.div>
@@ -271,8 +271,8 @@ function FeatureGrid() {
               <div className="grid size-10 place-items-center rounded-lg bg-primary-100 text-primary-700">
                 <Icon className="size-5" />
               </div>
-              <h3 className="mt-4 text-[18px] font-semibold text-foreground">{title}</h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{body}</p>
+              <h3 className="mt-4 text-base font-semibold tracking-tight text-foreground md:text-lg">{title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
             </motion.div>
           ))}
         </motion.div>
@@ -292,10 +292,10 @@ function FeeEngineSection() {
           <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
             Pakistani-native fee engine
           </p>
-          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             Fee voucher engine, the way Pakistan actually pays.
           </h2>
-          <p className="mt-4 text-[16px] leading-relaxed text-muted-foreground">
+          <p className="mt-4 text-sm leading-relaxed text-muted-foreground md:text-base">
             Three-copy printed vouchers, KuickPay-ready, late fee logic that matches every
             board's rules — and a defaulter dashboard you can actually drive from.
           </p>
@@ -305,7 +305,7 @@ function FeeEngineSection() {
               "KuickPay & 1-Bill PSIDs — parents pay from any banking app",
               "Sibling discounts, scholarships, and concession audits",
             ].map((b) => (
-              <li key={b} className="flex items-start gap-2.5 text-[15px] text-foreground">
+              <li key={b} className="flex items-start gap-2.5 text-sm text-foreground">
                 <Check className="mt-0.5 size-5 shrink-0 text-primary-600" />
                 <span>{b}</span>
               </li>
@@ -313,7 +313,7 @@ function FeeEngineSection() {
           </ul>
           <Link
             href="#features"
-            className="group mt-7 inline-flex items-center gap-1.5 text-[15px] font-medium text-primary-700 hover:text-primary-900"
+            className="group mt-7 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:text-primary-900"
           >
             Learn more
             <ChevronRight className="size-4 transition-transform group-hover:translate-x-1" />
@@ -338,10 +338,10 @@ function ExamEngineSection() {
           <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
             Flexible exam engine
           </p>
-          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             Exam engine that bends, not breaks.
           </h2>
-          <p className="mt-4 text-[16px] leading-relaxed text-muted-foreground">
+          <p className="mt-4 text-sm leading-relaxed text-muted-foreground md:text-base">
             Whatever scheme your institution uses — annual, term-with-final, semester,
             continuous, or board mocks — Knewtons matches it. Switch grading scales without
             re-mapping a single mark.
@@ -352,7 +352,7 @@ function ExamEngineSection() {
               "Weighted terms with auto-aggregated finals",
               "Result cards that look like the boards your parents trust",
             ].map((b) => (
-              <li key={b} className="flex items-start gap-2.5 text-[15px] text-foreground">
+              <li key={b} className="flex items-start gap-2.5 text-sm text-foreground">
                 <Check className="mt-0.5 size-5 shrink-0 text-primary-600" />
                 <span>{b}</span>
               </li>
@@ -360,7 +360,7 @@ function ExamEngineSection() {
           </ul>
           <Link
             href="#features"
-            className="group mt-7 inline-flex items-center gap-1.5 text-[15px] font-medium text-primary-700 hover:text-primary-900"
+            className="group mt-7 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:text-primary-900"
           >
             Learn more
             <ChevronRight className="size-4 transition-transform group-hover:translate-x-1" />
@@ -392,7 +392,7 @@ function ByTheNumbers() {
                 <AnimatedCounter
                   to={s.to}
                   suffix={s.suffix}
-                  className="block text-5xl font-bold tabular-nums sm:text-6xl"
+                  className="block text-3xl font-bold tabular-nums tracking-tight md:text-4xl"
                 />
                 <span className="mt-2 inline-block text-sm uppercase tracking-[0.14em] text-[#f0ead8]/80">
                   {s.label}
@@ -420,7 +420,7 @@ function InstitutionTypes() {
           <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
             For every institution
           </p>
-          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             Built for every institution type.
           </h2>
         </motion.div>
@@ -442,7 +442,7 @@ function InstitutionTypes() {
                   <Icon className="size-6" />
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-xl font-semibold text-foreground">{title}</h3>
+                  <h3 className="text-base font-semibold tracking-tight text-foreground md:text-lg">{title}</h3>
                   <ul className="mt-4 grid gap-2 sm:grid-cols-2">
                     {bullets.map((b) => (
                       <li key={b} className="flex items-start gap-2 text-sm text-muted-foreground">
@@ -476,7 +476,7 @@ function HowItWorks() {
           <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
             How it works
           </p>
-          <h2 className="mt-3 text-3xl font-bold text-foreground sm:text-4xl">
+          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             From signup to live in three steps.
           </h2>
         </motion.div>
@@ -494,10 +494,10 @@ function HowItWorks() {
           />
           {STEPS.map((s) => (
             <motion.li key={s.n} variants={staggerItem} className="relative">
-              <div className="relative inline-block bg-background-subtle pr-3 text-[64px] font-bold leading-none tracking-tight text-primary-600/30">
+              <div className="relative inline-block bg-background-subtle pr-3 text-5xl font-bold leading-none tracking-tight text-primary-600/30 md:text-6xl">
                 {s.n}
               </div>
-              <h3 className="mt-3 text-xl font-semibold text-foreground">{s.title}</h3>
+              <h3 className="mt-3 text-base font-semibold tracking-tight text-foreground md:text-lg">{s.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
             </motion.li>
           ))}
@@ -518,7 +518,7 @@ function PricingTeaser() {
           <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
             Pricing
           </p>
-          <h2 className="mt-3 text-[28px] font-semibold text-foreground">
+          <h2 className="mt-3 text-balance text-xl font-semibold tracking-tight text-foreground md:text-2xl">
             Free 14-day trial.
           </h2>
           <p className="mt-4 text-sm text-muted-foreground">
@@ -556,7 +556,7 @@ function Testimonial() {
           }
           className="rounded-2xl border border-border-soft bg-primary-50/60 p-10 shadow-[0_18px_40px_-22px_rgba(20,26,16,0.18)]"
         >
-          <blockquote className="text-balance text-[20px] leading-relaxed text-foreground">
+          <blockquote className="text-balance text-base leading-relaxed text-foreground md:text-lg">
             “We're working with 2 design partners — a school and a college — to make Knewtons
             exactly right for Pakistani institutions. Their feedback shapes every release.”
           </blockquote>
@@ -580,10 +580,10 @@ function ClosingCTA() {
         {...fadeUp}
         className="relative z-10 mx-auto w-full max-w-4xl px-4 text-center sm:px-6 lg:px-8"
       >
-        <h2 className="text-4xl font-bold leading-tight sm:text-5xl">
+        <h2 className="text-balance text-2xl font-bold leading-tight tracking-tight md:text-4xl">
           Stop drowning in paperwork.
         </h2>
-        <p className="mx-auto mt-4 max-w-2xl text-lg text-[#f0ead8]/85">
+        <p className="mx-auto mt-4 max-w-2xl text-base text-[#f0ead8]/85 md:text-lg">
           Start running your institution like it's 2026.
         </p>
         <div className="mt-9 flex flex-wrap justify-center gap-3">
@@ -663,7 +663,7 @@ function FooterColumn({
 }) {
   return (
     <div>
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#f0ead8]">{title}</h4>
+      <h4 className="text-sm font-semibold tracking-tight text-[#f0ead8]">{title}</h4>
       <ul className="mt-4 space-y-2.5 text-sm">
         {links.map((l) => (
           <li key={l.label}>

@@ -63,7 +63,7 @@ export function MetricCard({
           </span>
         )}
       </div>
-      <div className="mt-3 text-[32px] font-semibold leading-tight tracking-tight tabular-nums text-foreground">
+      <div className="mt-3 text-2xl font-semibold leading-tight tracking-tight tabular-nums text-foreground md:text-3xl">
         {animateTo !== undefined ? <Counter to={animateTo} /> : value}
       </div>
       {hint && (

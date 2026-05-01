@@ -59,7 +59,7 @@ export default async function AdminDashboardPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
+        <h1 className="text-xl font-bold tracking-tight text-foreground md:text-2xl">Dashboard</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Health and signups across every Knewtons tenant.
         </p>
@@ -103,7 +103,7 @@ export default async function AdminDashboardPage() {
 
       <section>
         <div className="mb-3 flex items-end justify-between">
-          <h2 className="text-base font-semibold text-foreground">Recent signups</h2>
+          <h2 className="text-base font-semibold tracking-tight text-foreground md:text-lg">Recent signups</h2>
           <Link href="/admin/tenants">
             <Button variant="action" size="sm">
               All tenants
