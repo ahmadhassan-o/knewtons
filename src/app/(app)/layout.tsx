@@ -1,28 +1,41 @@
-// Authenticated, tenant-scoped shell. Enforces the subscription state gate:
-// the proxy proves a session cookie exists, this layout proves the user has
-// a usable subscription (or a reason to redirect to a public gate page).
+// Authenticated, tenant-scoped shell. Three layers of gate before any
+// children render:
+//   1. Session — proxy already verified the cookie; we re-resolve the user.
+//   2. Onboarding — owner with onboardingCompletedAt = NULL goes back to
+//      /onboarding regardless of subscription state.
+//   3. Subscription — non-usable states redirect to the matching public
+//      gate page (subscription-expired / subscription-cancelled).
 //
-// Platform admins bypass the gate entirely — they can view a tenant in any
-// state, and we surface a small banner when the subscription is non-usable
-// so they know they're seeing a degraded shell.
+// Platform admins skip the gate; impersonation surfaces an amber banner
+// and (when the impersonated tenant's subscription is non-usable) a
+// follow-up note so the admin knows they're seeing a degraded shell.
+//
+// After the gates pass, we render the OwnerShell — sidebar, header,
+// branch switcher, avatar dropdown — and slot the page into <main>.
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, asc, count } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema/auth";
 import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
+import { branches } from "@/db/schema/branches";
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner";
+import { OwnerShell } from "@/components/owner/shell";
 import { getSubscriptionState, isUsable, type SubscriptionState } from "@/lib/subscription";
+import type { Role } from "@/lib/permissions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) redirect("/sign-in");
 
-  // Platform admin flag drives bypass logic.
   const [userRow] = await db
-    .select({ isPlatformAdmin: users.isPlatformAdmin })
+    .select({
+      isPlatformAdmin: users.isPlatformAdmin,
+      name: users.name,
+      email: users.email,
+    })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
@@ -54,9 +67,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (inst) impersonation = { institutionId: inst.id, institutionName: inst.name };
   }
 
-  // Platform admins skip the subscription gate. We still compute state for
-  // any institution they're impersonating so we can warn them when the
-  // tenant they're viewing is in a non-usable state.
+  // Platform admins bypass the gate entirely. We render a minimal shell —
+  // no owner sidebar, just the impersonation banner — because admins
+  // don't have a tenant context to drive the owner UI.
   if (isPlatformAdmin) {
     let adminBanner: string | null = null;
     if (impersonation) {
@@ -83,10 +96,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     );
   }
 
-  // Non-admin users: resolve their primary institution from the first active
-  // membership. No memberships → onboarding wizard.
+  // Non-admin users: resolve their primary institution from the first
+  // active membership.
   const [membership] = await db
-    .select({ institutionId: memberships.institutionId })
+    .select({
+      institutionId: memberships.institutionId,
+      role: memberships.role,
+    })
     .from(memberships)
     .where(
       and(
@@ -99,33 +115,70 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   if (!membership) redirect("/onboarding");
 
-  // If the institution exists but onboarding hasn't been completed, send the
-  // owner back into the wizard. The wizard is mounted under (public) so it's
-  // not subject to this gate — visiting /onboarding directly Just Works.
-  const [instStatus] = await db
-    .select({
-      onboardingCompletedAt: institutions.onboardingCompletedAt,
-    })
+  const [institution] = await db
+    .select()
     .from(institutions)
     .where(eq(institutions.id, membership.institutionId))
     .limit(1);
-  if (instStatus && !instStatus.onboardingCompletedAt) {
-    redirect("/onboarding");
-  }
+  if (!institution) redirect("/onboarding");
+  if (!institution.onboardingCompletedAt) redirect("/onboarding");
 
-  const state = await getSubscriptionState(db, membership.institutionId);
+  const state = await getSubscriptionState(db, institution.id);
   redirectIfBlocked(state);
 
+  // Data the OwnerShell needs: branches for the switcher, membership count
+  // for the "Switch institution" item visibility.
+  const branchRows = await db
+    .select({
+      id: branches.id,
+      name: branches.name,
+      code: branches.code,
+      isHeadOffice: branches.isHeadOffice,
+    })
+    .from(branches)
+    .where(
+      and(
+        eq(branches.institutionId, institution.id),
+        eq(branches.isActive, true),
+      ),
+    )
+    .orderBy(asc(branches.name));
+  // Head office to the top.
+  const branchOptions = branchRows.sort(
+    (a, b) => Number(b.isHeadOffice) - Number(a.isHeadOffice),
+  );
+
+  const [{ membershipCount }] = await db
+    .select({ membershipCount: count() })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.userId, session.user.id),
+        eq(memberships.isActive, true),
+      ),
+    );
+
   return (
-    <div className="flex flex-1 flex-col">
+    <>
       {impersonation && (
         <ImpersonationBanner
           institutionId={impersonation.institutionId}
           institutionName={impersonation.institutionName}
         />
       )}
-      {children}
-    </div>
+      <OwnerShell
+        institutionName={institution.name}
+        role={membership.role as Role}
+        branches={branchOptions}
+        user={{
+          name: userRow?.name ?? session.user.name,
+          email: userRow?.email ?? session.user.email,
+        }}
+        membershipCount={Number(membershipCount)}
+      >
+        {children}
+      </OwnerShell>
+    </>
   );
 }
 
