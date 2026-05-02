@@ -1,12 +1,86 @@
 // Subscription helpers used by middleware (gate access by plan/trial state) and
 // by tRPC procedures (feature-flag specific endpoints). Pure DB reads + small
 // pure functions; no caching here — the caller decides whether to memoize.
+//
+// IMPORTANT: import the schema barrel (`@/db/schema`), not `@/db/schema/billing`
+// directly. billing.ts ↔ institutions.ts have a circular reference (institutions
+// uses `subscriptionStatusEnum`, which is exported from billing). Entering the
+// cycle through the barrel evaluates auth → institutions → billing in the order
+// that resolves the TDZ; entering through billing directly breaks at boot.
 import { eq, inArray } from "drizzle-orm";
 import type { db as DB } from "@/db";
-import { subscriptions, planFeatures, features } from "@/db/schema/billing";
-import type { Subscription } from "@/db/schema/billing";
+import { subscriptions, plans, planFeatures, features } from "@/db/schema";
+import type { Plan, Subscription } from "@/db/schema";
 
 type SubscriptionLike = Pick<Subscription, "status" | "trialEndsAt">;
+
+// Discriminated union the subscription gate emits. Any non-"usable" kind blocks
+// tenant access; the (app) layout maps each kind to a redirect target.
+export type SubscriptionState =
+  | { kind: "usable"; plan: Plan; subscription: Subscription }
+  | { kind: "trial-expired"; trialEndedAt: Date }
+  | { kind: "cancelled"; cancelledAt: Date }
+  | { kind: "expired" }
+  | { kind: "past-due"; daysOverdue: number }
+  | { kind: "no-subscription" };
+
+export async function getSubscriptionState(
+  database: typeof DB,
+  institutionId: string,
+): Promise<SubscriptionState> {
+  const [sub] = await database
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.institutionId, institutionId))
+    .limit(1);
+  if (!sub) return { kind: "no-subscription" };
+
+  const [plan] = await database
+    .select()
+    .from(plans)
+    .where(eq(plans.id, sub.planId))
+    .limit(1);
+  if (!plan) return { kind: "no-subscription" };
+
+  const now = Date.now();
+
+  if (sub.status === "trialing") {
+    if (sub.trialEndsAt && sub.trialEndsAt.getTime() <= now) {
+      return { kind: "trial-expired", trialEndedAt: sub.trialEndsAt };
+    }
+    return { kind: "usable", plan, subscription: sub };
+  }
+
+  if (sub.status === "active") {
+    return { kind: "usable", plan, subscription: sub };
+  }
+
+  if (sub.status === "cancelled") {
+    return {
+      kind: "cancelled",
+      cancelledAt: sub.cancelledAt ?? sub.updatedAt,
+    };
+  }
+
+  if (sub.status === "past_due") {
+    const periodEnd = sub.currentPeriodEnd?.getTime() ?? now;
+    const daysOverdue = Math.max(
+      0,
+      Math.floor((now - periodEnd) / (1000 * 60 * 60 * 24)),
+    );
+    return { kind: "past-due", daysOverdue };
+  }
+
+  if (sub.status === "expired") {
+    return { kind: "expired" };
+  }
+
+  return { kind: "expired" };
+}
+
+export function isUsable(state: SubscriptionState): boolean {
+  return state.kind === "usable";
+}
 
 export function isSubscriptionUsable(sub: SubscriptionLike | null | undefined): boolean {
   if (!sub) return false;
@@ -43,13 +117,4 @@ export async function getInstitutionFeatures(
     .where(inArray(planFeatures.planId, [planId]));
 
   return new Set(featureRows.map((r) => r.code));
-}
-
-export async function hasFeature(
-  database: typeof DB,
-  institutionId: string,
-  featureCode: string,
-): Promise<boolean> {
-  const set = await getInstitutionFeatures(database, institutionId);
-  return set.has(featureCode);
 }

@@ -2,11 +2,13 @@
 import { router } from "../trpc";
 import { institutionRouter } from "./institution";
 import { billingRouter } from "./billing";
+import { subscriptionRouter } from "./subscription";
 import { adminRouter } from "./admin";
 
 export const appRouter = router({
   institution: institutionRouter,
   billing: billingRouter,
+  subscription: subscriptionRouter,
   admin: adminRouter,
 });
 

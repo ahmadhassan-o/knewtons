@@ -1,15 +1,29 @@
 // Next.js 16: proxy.ts (formerly middleware.ts). Runs on the Node.js runtime by
-// default. We still do not hit the DB here for tenant resolution — the host
-// hint is enough; the tRPC context materialises the institution row.
+// default. We deliberately do NOT hit the DB here — the proxy stays at the
+// edge speed budget, and tenant + subscription resolution happens downstream
+// (the tRPC context resolves the institution row; the (app) layout enforces
+// the subscription state via getSubscriptionState).
 //
-// For /admin/* we add a coarse session check: bounce unauthenticated users to
-// /sign-in immediately. The full DB-backed `is_platform_admin` enforcement
-// happens in src/app/(admin)/layout.tsx and again in platformAdminProcedure
-// (defense in depth — the proxy alone is not the gate).
+// The proxy's only job: tag every request with tenant headers and do a cheap
+// session-cookie presence check on routes that require auth. Both /admin/*
+// and the tenant app surface get the bounce; the layouts re-validate.
 import { NextResponse, type NextRequest } from "next/server";
 import { parseHost } from "@/lib/tenant";
 
 const ADMIN_PATH_RE = /^\/admin(?:\/|$)/;
+
+// Paths that bypass session enforcement entirely. The marketing landing,
+// auth flow, public subscription-state pages, the onboarding placeholder,
+// the tRPC API surface (which has its own auth layer), and the contact stub.
+const PUBLIC_PATH_RE =
+  /^\/(?:sign-in|sign-up|forgot-password|subscription-expired|subscription-cancelled|upgrade-required|onboarding|contact|api)(?:\/|$)/;
+
+function hasSessionCookie(request: NextRequest): boolean {
+  return (
+    request.cookies.has("better-auth.session_token") ||
+    request.cookies.has("__Secure-better-auth.session_token")
+  );
+}
 
 export function proxy(request: NextRequest) {
   const handle = parseHost(request.headers.get("host"));
@@ -19,17 +33,21 @@ export function proxy(request: NextRequest) {
   if (handle.kind === "subdomain") headers.set("x-tenant-slug", handle.slug);
   if (handle.kind === "custom-domain") headers.set("x-tenant-host", handle.host);
 
-  if (ADMIN_PATH_RE.test(request.nextUrl.pathname)) {
-    // Better-Auth sets a session cookie named `better-auth.session_token` (or
-    // `__Secure-better-auth.session_token` over HTTPS). Absence is a hard
-    // signal the user is not signed in — kick to /sign-in. We do *not* trust
-    // mere presence as proof of admin; the layout re-validates.
-    const hasSessionCookie =
-      request.cookies.has("better-auth.session_token") ||
-      request.cookies.has("__Secure-better-auth.session_token");
-    if (!hasSessionCookie) {
+  const path = request.nextUrl.pathname;
+
+  // Marketing landing + public/auth/api routes pass through.
+  if (path === "/" || PUBLIC_PATH_RE.test(path)) {
+    return NextResponse.next({ request: { headers } });
+  }
+
+  // /admin/* and the tenant app surface both require a session cookie.
+  // Absence is a hard signal the user is not signed in — kick to /sign-in.
+  // Presence is NOT proof of authorisation; the relevant layout re-validates
+  // (admin checks is_platform_admin; (app) checks subscription state).
+  if (ADMIN_PATH_RE.test(path) || !PUBLIC_PATH_RE.test(path)) {
+    if (!hasSessionCookie(request)) {
       const url = new URL("/sign-in", request.url);
-      url.searchParams.set("next", request.nextUrl.pathname);
+      url.searchParams.set("next", path);
       return NextResponse.redirect(url);
     }
   }
