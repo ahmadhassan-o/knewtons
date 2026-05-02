@@ -1,10 +1,13 @@
-// Client-side providers tree: TanStack Query + tRPC. Mounted once in the root
-// layout so every client component can use react-query / tRPC hooks.
+// Client-side providers tree: TanStack Query + tRPC + sonner Toaster.
+// Mounted once in the root layout so every client component can use the
+// same hooks and any module can fire toasts via `import { toast } from
+// "sonner"`.
 "use client";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
+import { Toaster } from "sonner";
 import { trpc } from "@/lib/trpc";
 
 function getBaseUrl() {
@@ -28,7 +31,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        {children}
+        <Toaster
+          position="top-right"
+          richColors
+          closeButton
+          toastOptions={{ className: "font-sans" }}
+        />
+      </QueryClientProvider>
     </trpc.Provider>
   );
 }
