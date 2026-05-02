@@ -84,7 +84,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   // Non-admin users: resolve their primary institution from the first active
-  // membership. No memberships → onboarding placeholder.
+  // membership. No memberships → onboarding wizard.
   const [membership] = await db
     .select({ institutionId: memberships.institutionId })
     .from(memberships)
@@ -98,6 +98,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .limit(1);
 
   if (!membership) redirect("/onboarding");
+
+  // If the institution exists but onboarding hasn't been completed, send the
+  // owner back into the wizard. The wizard is mounted under (public) so it's
+  // not subject to this gate — visiting /onboarding directly Just Works.
+  const [instStatus] = await db
+    .select({
+      onboardingCompletedAt: institutions.onboardingCompletedAt,
+    })
+    .from(institutions)
+    .where(eq(institutions.id, membership.institutionId))
+    .limit(1);
+  if (instStatus && !instStatus.onboardingCompletedAt) {
+    redirect("/onboarding");
+  }
 
   const state = await getSubscriptionState(db, membership.institutionId);
   redirectIfBlocked(state);

@@ -9,6 +9,14 @@ export const institutionStatusEnum = pgEnum("institution_status", [
   "suspended",
 ]);
 
+// What kind of institution this is — drives presets in the onboarding wizard
+// (default exam model, default grading scale, default class names).
+export const institutionTypeEnum = pgEnum("institution_type", [
+  "school",
+  "college",
+  "school_and_college",
+]);
+
 export const institutions = pgTable("institutions", {
   id: text("id").primaryKey().$defaultFn(() => createId()),
   slug: text("slug").notNull().unique(),
@@ -21,6 +29,18 @@ export const institutions = pgTable("institutions", {
   // these in sync; we deliberately did not add DB triggers.
   subscriptionStatus: subscriptionStatusEnum("subscription_status").notNull().default("trialing"),
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  // Onboarding wizard state. `onboardingCompletedAt` IS NULL means the owner
+  // hasn't finished the wizard yet — the (app) layout redirects them back to
+  // /onboarding so they resume where they left off. `onboardingStep` is the
+  // last completed step name (welcome → institution → head_office →
+  // more_branches → academic_year → team → done).
+  onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
+  onboardingStep: text("onboarding_step").notNull().default("welcome"),
+  institutionType: institutionTypeEnum("institution_type"),
+  country: text("country").notNull().default("PK"),
+  city: text("city"),
+  contactEmail: text("contact_email"),
+  contactPhone: text("contact_phone"),
   branding: jsonb("branding_jsonb").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

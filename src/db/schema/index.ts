@@ -5,3 +5,4 @@ export * from "./institutions";
 export * from "./branches";
 export * from "./memberships";
 export * from "./billing";
+export * from "./academics";

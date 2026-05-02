@@ -15,6 +15,7 @@
     "admin:promote": "tsx scripts/make-platform-admin.ts"
   },
   "dependencies": {
+    "@hookform/resolvers": "^5.2.2",
     "@paralleldrive/cuid2": "^3.3.0",
     "@tanstack/react-query": "^5.100.7",
     "@trpc/client": "^11.17.0",
@@ -35,6 +36,7 @@
     "radix-ui": "^1.4.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "react-hook-form": "^7.75.0",
     "shadcn": "^4.6.0",
     "superjson": "^2.2.6",
     "tailwind-merge": "^3.5.0",
