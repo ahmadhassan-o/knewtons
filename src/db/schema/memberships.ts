@@ -33,6 +33,18 @@ export const memberships = pgTable(
     branchId: text("branch_id").references(() => branches.id, { onDelete: "cascade" }),
     role: membershipRoleEnum("role").notNull(),
     isActive: boolean("is_active").notNull().default(true),
+    // Invite metadata. `acceptedAt = null` means the invitee hasn't signed
+    // in yet; once they do, set it to the timestamp of first sign-in. The
+    // owner who sent the invite is recorded so we can show "invited by"
+    // attribution and audit suspicious activity.
+    invitedAt: timestamp("invited_at", { withTimezone: true }),
+    invitedByUserId: text("invited_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    // Set to true once the invitee uses the temp password. We rotate /
+    // surface this so an owner can resend a fresh password if it leaks.
+    tempPasswordUsed: boolean("temp_password_used").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

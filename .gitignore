@@ -45,6 +45,10 @@ yarn-error.log*
 # local Claude/IDE workspace artifacts
 .claude/
 
+# user-uploaded assets (logos, avatars). Real storage moves to S3/R2 later;
+# for now they live on disk so we don't ship them in git.
+/public/uploads/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

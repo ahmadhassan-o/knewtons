@@ -3,6 +3,7 @@
 import { pgTable, text, timestamp, boolean } from "drizzle-orm/pg-core";
 import { createId } from "@paralleldrive/cuid2";
 import { institutions } from "./institutions";
+import { users } from "./auth";
 
 export const branches = pgTable("branches", {
   id: text("id").primaryKey().$defaultFn(() => createId()),
@@ -10,10 +11,23 @@ export const branches = pgTable("branches", {
     .notNull()
     .references(() => institutions.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
+  // Short code, owner-editable. Auto-generated from the branch name on
+  // create ("Johar Town" → "JT") but the owner can override; nothing else
+  // depends on the value being unique within an institution today.
   code: text("code").notNull(),
   address: text("address"),
   phone: text("phone"),
+  email: text("email"),
   isHeadOffice: boolean("is_head_office").notNull().default(false),
+  // Soft-deactivation. Inactive branches are hidden from operational lists
+  // but their data (students, fees, exams once those land) is preserved so
+  // historical records keep working.
+  isActive: boolean("is_active").notNull().default(true),
+  // The "in charge" person for this branch — typically a branch admin or
+  // principal. Not required; null means no head assigned yet.
+  headUserId: text("head_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

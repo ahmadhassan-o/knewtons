@@ -41,6 +41,13 @@ export const institutions = pgTable("institutions", {
   city: text("city"),
   contactEmail: text("contact_email"),
   contactPhone: text("contact_phone"),
+  // Public-facing logo. Stores the path returned by /api/upload/logo
+  // (under /public/uploads/<institutionId>/...) — when we move user uploads
+  // to S3/R2 this becomes a fully-qualified URL without a schema change.
+  logoUrl: text("logo_url"),
+  // Hex colour the tenant chose to override the default moss primary. UI
+  // applies it as a CSS variable override; null means use the brand default.
+  primaryColorOverride: text("primary_color_override"),
   branding: jsonb("branding_jsonb").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
