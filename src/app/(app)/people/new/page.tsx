@@ -1,13 +1,5 @@
-import { UserPlus } from "lucide-react";
-import { ComingSoon } from "@/components/owner/coming-soon";
+import { redirect } from "next/navigation";
 
 export default function NewPersonPage() {
-  return (
-    <ComingSoon
-      title="Add a student"
-      description="The admission flow lands with the People module — bulk paste, single-form, or CSV import."
-      phase="Phase A — coming next"
-      icon={<UserPlus />}
-    />
-  );
+  redirect("/dashboard");
 }

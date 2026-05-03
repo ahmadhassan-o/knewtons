@@ -20,7 +20,6 @@ import { db } from "@/db";
 import { sessions, users } from "@/db/schema/auth";
 import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
-import { branches } from "@/db/schema/branches";
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner";
 import { OwnerShell } from "@/components/owner/shell";
 import { getSubscriptionState, isUsable, type SubscriptionState } from "@/lib/subscription";
@@ -126,28 +125,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const state = await getSubscriptionState(db, institution.id);
   redirectIfBlocked(state);
 
-  // Data the OwnerShell needs: branches for the switcher, membership count
-  // for the "Switch institution" item visibility.
-  const branchRows = await db
-    .select({
-      id: branches.id,
-      name: branches.name,
-      code: branches.code,
-      isHeadOffice: branches.isHeadOffice,
-    })
-    .from(branches)
-    .where(
-      and(
-        eq(branches.institutionId, institution.id),
-        eq(branches.isActive, true),
-      ),
-    )
-    .orderBy(asc(branches.name));
-  // Head office to the top.
-  const branchOptions = branchRows.sort(
-    (a, b) => Number(b.isHeadOffice) - Number(a.isHeadOffice),
-  );
-
+  // The owner shell no longer carries a branch switcher (owners cross into
+  // a branch via /branches), so we only need the membership count for the
+  // "Switch institution" dropdown item.
   const [{ membershipCount }] = await db
     .select({ membershipCount: count() })
     .from(memberships)
@@ -169,7 +149,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <OwnerShell
         institutionName={institution.name}
         role={membership.role as Role}
-        branches={branchOptions}
         user={{
           name: userRow?.name ?? session.user.name,
           email: userRow?.email ?? session.user.email,

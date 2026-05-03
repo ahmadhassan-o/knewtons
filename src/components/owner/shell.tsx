@@ -4,21 +4,19 @@
 "use client";
 import * as React from "react";
 import { OwnerSidebar } from "./sidebar";
-import { OwnerHeader, type BranchOption } from "./header";
+import { OwnerHeader } from "./header";
 import { MobileNav } from "./mobile-nav";
 import type { Role } from "@/lib/permissions";
 
 export function OwnerShell({
   institutionName,
   role,
-  branches,
   user,
   membershipCount,
   children,
 }: {
   institutionName: string;
   role: Role;
-  branches: BranchOption[];
   user: { name: string; email: string };
   membershipCount: number;
   children: React.ReactNode;
@@ -37,7 +35,6 @@ export function OwnerShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <OwnerHeader
           institutionName={institutionName}
-          branches={branches}
           user={user}
           role={role}
           membershipCount={membershipCount}

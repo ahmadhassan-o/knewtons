@@ -8,8 +8,10 @@ import { billingRouter } from "./billing";
 import { subscriptionRouter } from "./subscription";
 import { onboardingRouter } from "./onboarding";
 import { adminRouter } from "./admin";
+import { authRouter } from "./auth";
 
 export const appRouter = router({
+  auth: authRouter,
   institution: institutionRouter,
   branch: branchRouter,
   team: teamRouter,

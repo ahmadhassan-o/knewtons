@@ -1,0 +1,222 @@
+// Branch dashboard. The branch layout already verified session, branch
+// existence, access, and subscription — so we re-fetch only the data we
+// need to render: branch row, staff count, subscription state for the
+// trial banner, and the active class count to drive the setup checklist.
+//
+// Operational metrics (students, today's collection, pending vouchers)
+// are placeholders today — the People / Fees modules haven't shipped, so
+// we render zeros rather than fake data.
+import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { eq, and, asc, count, or, isNull, sql } from "drizzle-orm";
+import { formatDistanceToNow } from "date-fns";
+import { auth } from "@/lib/auth";
+import { db } from "@/db";
+import { institutions } from "@/db/schema/institutions";
+import { branches } from "@/db/schema/branches";
+import { memberships } from "@/db/schema/memberships";
+import { classes } from "@/db/schema/classes";
+import { users } from "@/db/schema/auth";
+import { getSubscriptionState } from "@/lib/subscription";
+import { WelcomeStrip } from "@/components/owner/dashboard/welcome-strip";
+import {
+  OnboardingChecklist,
+  type ChecklistItem,
+} from "@/components/owner/dashboard/onboarding-checklist";
+import { TrialCountdown } from "@/components/owner/dashboard/trial-countdown";
+import { OwnerMetricCard } from "@/components/owner/dashboard/metric-card";
+import {
+  ActivityWidget,
+  type ActivityItem,
+} from "@/components/owner/dashboard/activity-widget";
+import { BranchQuickActions } from "@/components/branch/dashboard/quick-actions";
+
+function firstName(name: string | null | undefined): string {
+  if (!name) return "there";
+  return name.split(/\s+/)[0] ?? name;
+}
+
+function daysFromNow(target: Date | null | undefined): number {
+  if (!target) return 0;
+  const ms = target.getTime() - Date.now();
+  return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
+}
+
+export default async function BranchDashboardPage({
+  params,
+}: {
+  params: Promise<{ branchId: string }>;
+}) {
+  const { branchId } = await params;
+
+  const session = await auth.api.getSession({ headers: await headers() });
+  // Defensive — the layout already redirected if no session, but the
+  // page is also rendered during typegen / build probing, so be safe.
+  if (!session?.user) redirect("/sign-in");
+
+  const [branch] = await db
+    .select()
+    .from(branches)
+    .where(eq(branches.id, branchId))
+    .limit(1);
+  if (!branch) redirect("/dashboard?error=branch_not_found");
+
+  const [institution] = await db
+    .select()
+    .from(institutions)
+    .where(eq(institutions.id, branch.institutionId))
+    .limit(1);
+  if (!institution) redirect("/dashboard?error=branch_not_found");
+
+  // All reads in parallel.
+  const [
+    branchScopedStaffRow,
+    instWideStaffRow,
+    classCountRow,
+    headUserRow,
+    subState,
+  ] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.institutionId, institution.id),
+          eq(memberships.branchId, branchId),
+          eq(memberships.isActive, true),
+        ),
+      ),
+    db
+      .select({
+        n: sql<number>`count(*) filter (where ${memberships.role} in ('owner','hr'))::int`.as(
+          "n",
+        ),
+      })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.institutionId, institution.id),
+          eq(memberships.isActive, true),
+          isNull(memberships.branchId),
+        ),
+      ),
+    db
+      .select({ n: count() })
+      .from(classes)
+      .where(and(eq(classes.branchId, branchId), eq(classes.isActive, true))),
+    branch.headUserId
+      ? db
+          .select({ id: users.id, name: users.name })
+          .from(users)
+          .where(eq(users.id, branch.headUserId))
+          .limit(1)
+      : Promise.resolve([] as { id: string; name: string }[]),
+    getSubscriptionState(db, institution.id),
+  ]);
+
+  const branchStaff = Number(branchScopedStaffRow[0]?.n ?? 0);
+  const instOwnersHr = Number(instWideStaffRow[0]?.n ?? 0);
+  const totalActiveStaff = branchStaff + instOwnersHr;
+  const branchClassCount = Number(classCountRow[0]?.n ?? 0);
+
+  // We treat the act of being able to mark attendance as a once-only
+  // setup; for now it's a placeholder — flips when the Attendance module
+  // lands and there's a real configuration row to check.
+  const checklist: ChecklistItem[] = [
+    {
+      label: "Set up classes for this branch",
+      done: branchClassCount > 0,
+      href: `/b/${branchId}/settings/classes`,
+    },
+    { label: "Add students", done: false, href: `/b/${branchId}/people` },
+    { label: "Set up fee structure", done: false, href: `/b/${branchId}/fees` },
+    {
+      label: "Configure attendance",
+      done: false,
+      href: `/b/${branchId}/attendance`,
+    },
+  ];
+
+  const showTrial =
+    subState.kind === "usable" &&
+    subState.subscription.status === "trialing" &&
+    !!subState.subscription.trialEndsAt;
+  const trialDaysLeft = showTrial
+    ? daysFromNow(subState.subscription.trialEndsAt)
+    : 0;
+
+  // Recent branch activity. Real activity logging lands later — for now
+  // we seed from data we already have so the panel doesn't read empty.
+  const activity: ActivityItem[] = [];
+  if (branch.createdAt) {
+    activity.push({
+      kind: "branch",
+      message: `${branch.name} created`,
+      time: formatDistanceToNow(branch.createdAt, { addSuffix: true }),
+    });
+  }
+  if (headUserRow[0]) {
+    activity.push({
+      kind: "team",
+      message: `${headUserRow[0].name} assigned as branch head`,
+      time: "recently",
+    });
+  }
+  activity.push({
+    kind: "wait",
+    message: "Awaiting your first students",
+    time: "—",
+  });
+
+  return (
+    <div className="grid gap-6">
+      <WelcomeStrip
+        firstName={firstName(session.user.name)}
+        institutionName={institution.name}
+        branchLabel={branch.name}
+      />
+
+      <OnboardingChecklist items={checklist} />
+
+      {showTrial && trialDaysLeft > 0 && (
+        <TrialCountdown daysLeft={trialDaysLeft} totalDays={14} />
+      )}
+
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <OwnerMetricCard
+          index={0}
+          label="Total students"
+          value={0}
+          subtitle="in this branch"
+          series={[0, 0, 0, 0, 0, 0, 0]}
+        />
+        <OwnerMetricCard
+          index={1}
+          label="Today's collection"
+          value={"Rs 0"}
+          subtitle="PKR · today"
+          series={[0, 0, 0, 0, 0, 0, 0]}
+        />
+        <OwnerMetricCard
+          index={2}
+          label="Active staff"
+          value={totalActiveStaff}
+          subtitle="in this branch + owners"
+          series={[0, 0, 0, 0, 0, 0, totalActiveStaff]}
+        />
+        <OwnerMetricCard
+          index={3}
+          label="Pending vouchers"
+          value={0}
+          subtitle="awaiting payment"
+          series={[0, 0, 0, 0, 0, 0, 0]}
+        />
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <BranchQuickActions branchId={branchId} />
+        <ActivityWidget items={activity} />
+      </div>
+    </div>
+  );
+}

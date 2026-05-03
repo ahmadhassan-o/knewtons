@@ -1,0 +1,244 @@
+// Branch shell header. Three slots: breadcrumb (left), branch switcher
+// (centre — only for super-users who can cross branches), bell + avatar
+// dropdown (right). Branch-scoped roles (branch_admin, accountant, etc.)
+// don't see the switcher because they only belong to one branch.
+"use client";
+import * as React from "react";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
+import {
+  Bell,
+  ChevronDown,
+  LogOut,
+  Menu,
+  Building2,
+  Check,
+  ArrowLeft,
+  UserRound,
+} from "lucide-react";
+import { authClient } from "@/lib/auth-client";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+
+const SECTION_LABELS: Record<string, string> = {
+  dashboard: "Dashboard",
+  people: "Students",
+  fees: "Fees",
+  attendance: "Attendance",
+  exams: "Exams",
+  communications: "Communications",
+  reports: "Reports",
+  settings: "Settings",
+};
+
+export type BranchSwitcherOption = {
+  id: string;
+  name: string;
+  code: string;
+  isHeadOffice: boolean;
+};
+
+function sectionLabel(pathname: string, branchId: string): string {
+  // Strip /b/<branchId> prefix and grab the next segment.
+  const stripped = pathname.replace(`/b/${branchId}`, "");
+  const seg = stripped.split("/").filter(Boolean)[0] ?? "";
+  return SECTION_LABELS[seg] ?? (seg ? seg[0].toUpperCase() + seg.slice(1) : "");
+}
+
+function initialsOf(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((s) => s[0]?.toUpperCase() ?? "")
+      .join("") || "?"
+  );
+}
+
+export function BranchHeader({
+  institutionName,
+  branchName,
+  branchId,
+  user,
+  // Super-user only — owners and platform admins can cross branches.
+  // For other roles, this is null and the switcher is hidden.
+  switcherBranches,
+  isSuperUser,
+  onOpenMobileNav,
+}: {
+  institutionName: string;
+  branchName: string;
+  branchId: string;
+  user: { name: string; email: string };
+  switcherBranches: BranchSwitcherOption[] | null;
+  isSuperUser: boolean;
+  onOpenMobileNav?: () => void;
+}) {
+  const router = useRouter();
+  const pathname = usePathname() ?? "";
+
+  async function handleSignOut() {
+    await authClient.signOut();
+    router.push("/sign-in");
+    router.refresh();
+  }
+
+  return (
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border-soft bg-card px-4 sm:px-6">
+      {onOpenMobileNav && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onOpenMobileNav}
+          aria-label="Open navigation"
+          className="md:hidden"
+        >
+          <Menu className="size-4" />
+        </Button>
+      )}
+
+      <div className="hidden min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground sm:flex">
+        <span className="truncate font-medium text-foreground" title={institutionName}>
+          {institutionName}
+        </span>
+        <span className="text-tertiary-foreground">/</span>
+        <span className="truncate text-foreground/80" title={branchName}>
+          {branchName}
+        </span>
+        <span className="text-tertiary-foreground">/</span>
+        <span className="truncate">{sectionLabel(pathname, branchId)}</span>
+      </div>
+
+      {/* Branch switcher — only super-users see it. Mobile shrinks the
+          breadcrumb away; the switcher takes the spare room. */}
+      {isSuperUser && switcherBranches && switcherBranches.length > 1 && (
+        <div className="flex flex-1 items-center justify-center sm:flex-none sm:justify-start">
+          <BranchCrossSwitcher
+            branches={switcherBranches}
+            activeBranchId={branchId}
+          />
+        </div>
+      )}
+
+      <div className="ml-auto flex items-center gap-1">
+        <Button variant="ghost" size="icon-sm" aria-label="Notifications">
+          <Bell className="size-4" />
+        </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-primary-50"
+            >
+              <span className="grid size-8 place-items-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700">
+                {initialsOf(user.name)}
+              </span>
+              <span className="hidden text-left lg:block">
+                <span className="block truncate text-sm font-medium leading-tight text-foreground">
+                  {user.name}
+                </span>
+                <span className="block truncate text-xs leading-tight text-muted-foreground">
+                  {user.email}
+                </span>
+              </span>
+              <ChevronDown className="size-4 text-tertiary-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel className="font-normal">
+              <div className="text-sm font-medium text-foreground">{user.name}</div>
+              <div className="truncate text-xs text-muted-foreground">{user.email}</div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/settings/profile">
+                <UserRound className="size-4" /> My profile
+              </Link>
+            </DropdownMenuItem>
+            {isSuperUser && (
+              <DropdownMenuItem asChild>
+                <Link href="/dashboard">
+                  <ArrowLeft className="size-4" /> Back to overview
+                </Link>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={handleSignOut}>
+              <LogOut className="size-4" /> Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  );
+}
+
+function BranchCrossSwitcher({
+  branches,
+  activeBranchId,
+}: {
+  branches: BranchSwitcherOption[];
+  activeBranchId: string;
+}) {
+  const router = useRouter();
+  const pathname = usePathname() ?? "";
+  const active = branches.find((b) => b.id === activeBranchId);
+
+  function jumpToBranch(id: string) {
+    if (id === activeBranchId) return;
+    // Preserve the current segment (e.g. /people, /fees) so switching
+    // keeps the user on the same module within the new branch.
+    const stripped = pathname.replace(`/b/${activeBranchId}`, "");
+    const segment = stripped || "/dashboard";
+    router.push(`/b/${id}${segment}`);
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            "inline-flex items-center gap-2 rounded-lg border border-transparent bg-transparent px-2.5 py-1.5 text-sm font-medium text-foreground transition hover:bg-primary-50 hover:text-primary-700",
+          )}
+        >
+          <Building2 className="size-4 text-tertiary-foreground" />
+          <span className="max-w-[160px] truncate">{active?.name ?? "Switch branch"}</span>
+          <ChevronDown className="size-4 text-tertiary-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-[240px]">
+        <DropdownMenuLabel className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+          Switch branch
+        </DropdownMenuLabel>
+        <DropdownMenuItem asChild>
+          <Link href="/dashboard">
+            <ArrowLeft className="size-4 text-tertiary-foreground" />
+            <span className="flex-1">Back to overview</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {branches.map((b) => (
+          <DropdownMenuItem key={b.id} onClick={() => jumpToBranch(b.id)}>
+            <Building2 className="size-4 text-tertiary-foreground" />
+            <span className="flex-1 truncate">{b.name}</span>
+            <span className="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold text-primary-700">
+              {b.code}
+            </span>
+            {b.id === activeBranchId && <Check className="size-4 text-primary-600" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

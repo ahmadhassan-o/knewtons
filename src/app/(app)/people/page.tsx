@@ -1,13 +1,8 @@
-import { Users } from "lucide-react";
-import { ComingSoon } from "@/components/owner/coming-soon";
+// Legacy path. The People module now lives under the branch shell at
+// /b/<branchId>/people; this stub keeps old bookmarks resolving by punting
+// the user back to the dashboard, which knows how to route them.
+import { redirect } from "next/navigation";
 
 export default function PeoplePage() {
-  return (
-    <ComingSoon
-      title="People"
-      description="Manage students, parents, and staff. Bulk-import, contact info, branch + class assignment."
-      phase="Phase A — coming next"
-      icon={<Users />}
-    />
-  );
+  redirect("/dashboard");
 }

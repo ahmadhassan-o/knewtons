@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { authClient } from "@/lib/auth-client";
+import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,7 @@ import { pageEnter } from "@/lib/motion";
 
 export default function SignInPage() {
   const router = useRouter();
+  const utils = trpc.useUtils();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -32,12 +34,23 @@ export default function SignInPage() {
     setError(null);
     setLoading(true);
     const { error } = await authClient.signIn.email({ email, password });
-    setLoading(false);
     if (error) {
+      setLoading(false);
       setError(error.message ?? "Sign in failed");
       return;
     }
-    router.push("/dashboard");
+    // Resolve the role-aware landing path on the server. Falls back to
+    // /dashboard if the call errors so the user is never stranded on the
+    // sign-in page.
+    let target = "/dashboard";
+    try {
+      const res = await utils.auth.getDefaultLanding.fetch();
+      if (res?.path) target = res.path;
+    } catch {
+      // swallow — fallback already set
+    }
+    setLoading(false);
+    router.push(target);
     router.refresh();
   }
 

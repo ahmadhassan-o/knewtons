@@ -1,11 +1,21 @@
-// Owner top header. Three slots: breadcrumb (left), branch switcher
-// (center), notification bell + avatar dropdown (right). The mobile drawer
-// trigger is the only thing that lives at < md width on the left.
+// Owner top header — institution-wide. Two slots: breadcrumb (left), bell +
+// avatar dropdown (right). The branch switcher used to live in the centre;
+// it's gone now because owners go to a branch by clicking through /branches,
+// not by flipping a dropdown.
 "use client";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { Bell, ChevronDown, LogOut, Menu, Settings, Building, UserRound, ArrowLeftRight } from "lucide-react";
+import {
+  Bell,
+  ChevronDown,
+  LogOut,
+  Menu,
+  Building,
+  GitBranch,
+  UserRound,
+  ArrowLeftRight,
+} from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,19 +26,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BranchSwitcher, type BranchOption } from "./branch-switcher";
 import { hasPermission, type Role } from "@/lib/permissions";
 
 // Pretty label per top-level segment. Anything not listed falls through to
 // title-case of the segment itself.
 const SECTION_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
-  people: "People",
-  fees: "Fees",
-  attendance: "Attendance",
-  exams: "Exams",
-  communications: "Communications",
-  reports: "Reports",
+  branches: "Branches",
   settings: "Settings",
   help: "Help",
 };
@@ -51,14 +55,12 @@ function initialsOf(name: string): string {
 
 export function OwnerHeader({
   institutionName,
-  branches,
   user,
   role,
   membershipCount,
   onOpenMobileNav,
 }: {
   institutionName: string;
-  branches: BranchOption[];
   user: { name: string; email: string };
   role: Role;
   /** How many institutions this user is an active member of. Drives the
@@ -76,6 +78,7 @@ export function OwnerHeader({
   }
 
   const canManageInst = hasPermission(role, "manage_institution");
+  const canManageBranches = hasPermission(role, "manage_branches");
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border-soft bg-card px-4 sm:px-6">
@@ -92,18 +95,12 @@ export function OwnerHeader({
         </Button>
       )}
 
-      <div className="hidden min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground sm:flex">
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
         <span className="truncate font-medium text-foreground" title={institutionName}>
           {institutionName}
         </span>
         <span className="text-tertiary-foreground">/</span>
         <span className="truncate">{sectionLabel(pathname)}</span>
-      </div>
-
-      {/* On mobile the breadcrumb collapses; the branch switcher takes the
-          spare room. */}
-      <div className="flex flex-1 items-center justify-center sm:flex-none sm:justify-start">
-        <BranchSwitcher branches={branches} />
       </div>
 
       <div className="ml-auto flex items-center gap-1">
@@ -142,6 +139,13 @@ export function OwnerHeader({
                 <UserRound className="size-4" /> My profile
               </Link>
             </DropdownMenuItem>
+            {canManageBranches && (
+              <DropdownMenuItem asChild>
+                <Link href="/branches">
+                  <GitBranch className="size-4" /> Manage branches
+                </Link>
+              </DropdownMenuItem>
+            )}
             {canManageInst && (
               <DropdownMenuItem asChild>
                 <Link href="/settings/institution">
@@ -167,7 +171,3 @@ export function OwnerHeader({
     </header>
   );
 }
-
-// Re-export the BranchOption type so the layout doesn't need to import from
-// branch-switcher directly.
-export type { BranchOption };

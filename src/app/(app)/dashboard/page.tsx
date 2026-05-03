@@ -1,9 +1,16 @@
-// Owner dashboard. Server component — fetches everything in parallel and
-// hands the rendered sections to the client islands that need motion. The
-// branch query param scopes a few of the metrics; modules that haven't
-// shipped yet show 0 so we don't pretend the platform has data it doesn't.
+// Owner dashboard. Institution-wide oversight: aggregate metrics across
+// every branch, a "Your branches" widget that links into each branch's
+// own dashboard, and the institution-level setup checklist. Operational
+// quick actions live in the BRANCH dashboard now — this surface is for
+// looking across branches, not doing day-to-day work.
+//
+// Branch-scoped users (branch_admin, accountant, …) who type /dashboard
+// directly get punted to /b/<their-branch>/dashboard so they don't see a
+// half-empty owner shell. Owners and HR stay here. Platform admins are
+// already handled by the (app) layout.
+import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { eq, and, asc, count, isNotNull } from "drizzle-orm";
+import { eq, and, asc, count, isNotNull, sql } from "drizzle-orm";
 import { formatDistanceToNow } from "date-fns";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
@@ -11,6 +18,7 @@ import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
 import { branches } from "@/db/schema/branches";
 import { academicYears } from "@/db/schema/academics";
+import { classes } from "@/db/schema/classes";
 import { getSubscriptionState } from "@/lib/subscription";
 import { WelcomeStrip } from "@/components/owner/dashboard/welcome-strip";
 import {
@@ -19,13 +27,16 @@ import {
 } from "@/components/owner/dashboard/onboarding-checklist";
 import { TrialCountdown } from "@/components/owner/dashboard/trial-countdown";
 import { OwnerMetricCard } from "@/components/owner/dashboard/metric-card";
-import { QuickActions } from "@/components/owner/dashboard/quick-actions";
+import {
+  BranchPerformance,
+  type BranchPerf,
+} from "@/components/owner/dashboard/branch-performance";
 import {
   ActivityWidget,
   type ActivityItem,
 } from "@/components/owner/dashboard/activity-widget";
 
-const ALL_BRANCHES = "all" as const;
+const OWNER_SHELL_ROLES = new Set(["owner", "hr"]);
 
 function firstName(name: string | null | undefined): string {
   if (!name) return "there";
@@ -38,20 +49,14 @@ function daysFromNow(target: Date | null | undefined): number {
   return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
 }
 
-export default async function DashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ branch?: string }>;
-}) {
-  const sp = await searchParams;
-  const branchParam = sp.branch ?? ALL_BRANCHES;
-
-  // The (app) layout already verified session + membership + onboarding +
-  // subscription. We re-resolve here because the dashboard needs the full
-  // institution row + the membership for greeting context.
+export default async function DashboardPage() {
   const session = await auth.api.getSession({ headers: await headers() });
-  const user = session!.user;
+  if (!session?.user) redirect("/sign-in");
+  const user = session.user;
 
+  // Branch-scoped roles get redirected into their branch shell. Owners +
+  // HR stay on the owner dashboard. Pick the first active membership by
+  // createdAt for a stable answer.
   const [membership] = await db
     .select()
     .from(memberships)
@@ -63,10 +68,10 @@ export default async function DashboardPage({
     )
     .orderBy(asc(memberships.createdAt))
     .limit(1);
-  if (!membership) {
-    // Defensive — the layout should have caught this, but if we somehow
-    // got here without a membership we render nothing rather than crash.
-    return null;
+  if (!membership) return null;
+
+  if (!OWNER_SHELL_ROLES.has(membership.role) && membership.branchId) {
+    redirect(`/b/${membership.branchId}/dashboard`);
   }
 
   const [institution] = await db
@@ -84,6 +89,9 @@ export default async function DashboardPage({
     pendingInvitesRow,
     yearRows,
     subState,
+    staffPerBranch,
+    classesPerBranch,
+    classCountTotalRow,
   ] = await Promise.all([
     db
       .select({
@@ -105,9 +113,8 @@ export default async function DashboardPage({
           eq(memberships.institutionId, institution.id),
           eq(memberships.isActive, true),
           // "Active staff" excludes pending invites (acceptedAt = null).
-          // The owner row is grandfathered in (acceptedAt may be null
-          // because they never went through invite flow); we count them
-          // by ORing on role='owner' below via a separate query.
+          // The owner row is grandfathered in via the separate ownerCount
+          // query below.
           isNotNull(memberships.acceptedAt),
         ),
       ),
@@ -136,6 +143,28 @@ export default async function DashboardPage({
       .orderBy(asc(academicYears.createdAt))
       .limit(1),
     getSubscriptionState(db, institution.id),
+    db
+      .select({
+        branchId: memberships.branchId,
+        n: sql<number>`count(*)::int`.as("n"),
+      })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.institutionId, institution.id),
+          eq(memberships.isActive, true),
+        ),
+      )
+      .groupBy(memberships.branchId),
+    db
+      .select({
+        branchId: classes.branchId,
+        n: sql<number>`count(*)::int`.as("n"),
+      })
+      .from(classes)
+      .where(eq(classes.isActive, true))
+      .groupBy(classes.branchId),
+    db.select({ n: count() }).from(classes).where(eq(classes.isActive, true)),
   ]);
 
   // Owners typically pre-date the invite flow → acceptedAt is null. Add
@@ -160,14 +189,16 @@ export default async function DashboardPage({
   const teamInvited = totalActiveMemberships > Number(ownerCount);
 
   const academicYear = yearRows[0] ?? null;
+  const totalActiveClasses = Number(classCountTotalRow[0]?.n ?? 0);
 
-  // Branch-scoped active branches stat: the metric card currently shows
-  // total across institution; when filtered we narrow to 1 (the chosen
-  // branch) — this is just label honesty, not a real data filter.
-  const branchScopeLabel =
-    branchParam === ALL_BRANCHES
-      ? `across ${totalActiveBranches} ${totalActiveBranches === 1 ? "branch" : "branches"}`
-      : "in this branch";
+  const staffByBranch = new Map<string, number>();
+  for (const row of staffPerBranch) {
+    if (row.branchId) staffByBranch.set(row.branchId, Number(row.n));
+  }
+  const classesByBranch = new Map<string, number>();
+  for (const row of classesPerBranch) {
+    if (row.branchId) classesByBranch.set(row.branchId, Number(row.n));
+  }
 
   const checklist: ChecklistItem[] = [
     { label: "Institution details set", done: !!institution.institutionType },
@@ -175,19 +206,16 @@ export default async function DashboardPage({
     {
       label: "Add additional branches",
       done: branchRows.filter((b) => b.isActive).length > 1,
-      href: "/settings",
+      href: "/branches",
     },
-    { label: "Add students", done: false, href: "/people" },
-    { label: "Set up fee structure", done: false, href: "/fees" },
-    { label: "Invite team members", done: teamInvited, href: "/settings" },
+    {
+      label: "Set up classes in head office",
+      done: totalActiveClasses > 0,
+      href: "/branches",
+    },
+    { label: "Invite team members", done: teamInvited, href: "/settings/team" },
     { label: "Academic year configured", done: !!academicYear },
   ];
-
-  const activeBranchOptions = branchRows.filter((b) => b.isActive);
-  const branchLabel =
-    branchParam === ALL_BRANCHES
-      ? "All branches"
-      : activeBranchOptions.find((b) => b.id === branchParam)?.name ?? "All branches";
 
   // Activity feed seed: institution creation, head office, academic year,
   // team invites. Newest first, capped at 6 items.
@@ -236,12 +264,29 @@ export default async function DashboardPage({
     ? daysFromNow(subState.subscription.trialEndsAt)
     : 0;
 
+  const branchPerf: BranchPerf[] = branchRows
+    .filter((b) => b.isActive)
+    .sort(
+      (a, b) =>
+        Number(b.isHeadOffice) - Number(a.isHeadOffice) || a.name.localeCompare(b.name),
+    )
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      code: b.code,
+      isHeadOffice: b.isHeadOffice,
+      staffCount: staffByBranch.get(b.id) ?? 0,
+      classCount: classesByBranch.get(b.id) ?? 0,
+      // Real student count drops in when the People module ships.
+      studentCount: 0,
+    }));
+
   return (
     <div className="grid gap-6">
       <WelcomeStrip
         firstName={firstName(user.name)}
         institutionName={institution.name}
-        branchLabel={branchLabel}
+        branchLabel={`${totalActiveBranches} ${totalActiveBranches === 1 ? "branch" : "branches"}`}
       />
 
       <OnboardingChecklist items={checklist} />
@@ -255,7 +300,7 @@ export default async function DashboardPage({
           index={0}
           label="Total students"
           value={0}
-          subtitle={branchScopeLabel}
+          subtitle={`across ${totalActiveBranches} ${totalActiveBranches === 1 ? "branch" : "branches"}`}
           series={[0, 0, 0, 0, 0, 0, 0]}
         />
         <OwnerMetricCard
@@ -274,15 +319,17 @@ export default async function DashboardPage({
         />
         <OwnerMetricCard
           index={3}
-          label="Pending vouchers"
-          value={0}
-          subtitle="awaiting payment"
-          series={[0, 0, 0, 0, 0, 0, 0]}
+          label="Active branches"
+          value={totalActiveBranches}
+          subtitle={
+            totalActiveBranches === 1 ? "head office only" : "across institution"
+          }
+          series={[0, 0, 0, 0, 0, 0, totalActiveBranches]}
         />
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <QuickActions />
+        <BranchPerformance branches={branchPerf} />
         <ActivityWidget items={activity} />
       </div>
     </div>

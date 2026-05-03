@@ -1,13 +1,5 @@
-import { CalendarCheck } from "lucide-react";
-import { ComingSoon } from "@/components/owner/coming-soon";
+import { redirect } from "next/navigation";
 
 export default function AttendancePage() {
-  return (
-    <ComingSoon
-      title="Attendance"
-      description="Daily section-wise attendance with WhatsApp absentee alerts to parents."
-      phase="Phase C"
-      icon={<CalendarCheck />}
-    />
-  );
+  redirect("/dashboard");
 }

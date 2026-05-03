@@ -1,21 +1,22 @@
-// Owner shell sidebar. White surface, sticky full-height, role-filtered
-// nav items, settings + help anchored at the bottom. The active item gets
-// a moss pill that slides between rows via Framer's layoutId trick — same
-// pattern the platform-admin sidebar uses, scoped to layoutId
-// "active-owner-nav" so the two shells don't collide if both render.
+// Owner shell sidebar — institution-wide oversight only. Day-to-day
+// operational modules (students, fees, attendance, exams, comms, reports)
+// live under the BRANCH shell at /b/<branchId>/...; this sidebar surfaces
+// the things an owner manages across branches: dashboard, the branches
+// index, team, subscription, settings, help.
+//
+// HR is treated as an institution-wide non-owner role. They see Dashboard,
+// Team, Settings, Help — but NOT Branches or Subscription, which require
+// manage_branches / manage_subscription respectively.
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Home,
+  GitBranch,
   Users,
-  Receipt,
-  CalendarCheck,
-  GraduationCap,
-  MessageSquare,
-  BarChart3,
+  CreditCard,
   Settings,
   HelpCircle,
 } from "lucide-react";
@@ -37,22 +38,14 @@ type NavItem = {
 
 const PRIMARY_NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: Home },
-  { href: "/people", label: "People", icon: Users, permission: "view_students" },
-  { href: "/fees", label: "Fees & vouchers", icon: Receipt, permission: "view_fees" },
+  { href: "/branches", label: "Branches", icon: GitBranch, permission: "manage_branches" },
+  { href: "/settings/team", label: "Team", icon: Users, permission: "manage_team" },
   {
-    href: "/attendance",
-    label: "Attendance",
-    icon: CalendarCheck,
-    permission: "view_attendance",
+    href: "/settings/subscription",
+    label: "Subscription",
+    icon: CreditCard,
+    permission: "manage_subscription",
   },
-  { href: "/exams", label: "Exams", icon: GraduationCap, permission: "view_exams" },
-  {
-    href: "/communications",
-    label: "Communications",
-    icon: MessageSquare,
-    permission: "manage_communications",
-  },
-  { href: "/reports", label: "Reports", icon: BarChart3, permission: "view_reports" },
 ];
 
 const SECONDARY_NAV: NavItem[] = [
@@ -62,6 +55,9 @@ const SECONDARY_NAV: NavItem[] = [
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === "/dashboard";
+  // /settings should not light up when the user is deep in a sub-page that
+  // also matches another nav item (e.g. /settings/team — Team should win).
+  if (href === "/settings") return pathname === "/settings";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -79,9 +75,6 @@ export function OwnerSidebar({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname() ?? "/";
-  const searchParams = useSearchParams();
-  const branchQuery = searchParams?.get("branch");
-  const branchSuffix = branchQuery ? `?branch=${encodeURIComponent(branchQuery)}` : "";
 
   const visiblePrimary = PRIMARY_NAV.filter(
     (item) => !item.permission || hasPermission(role, item.permission),
@@ -124,7 +117,7 @@ export function OwnerSidebar({
         {visiblePrimary.map(({ href, label, icon: Icon }) => (
           <NavLink
             key={href}
-            href={`${href}${branchSuffix}`}
+            href={href}
             label={label}
             icon={Icon}
             active={isActive(pathname, href)}
@@ -135,7 +128,7 @@ export function OwnerSidebar({
           {SECONDARY_NAV.map(({ href, label, icon: Icon }) => (
             <NavLink
               key={href}
-              href={`${href}${branchSuffix}`}
+              href={href}
               label={label}
               icon={Icon}
               active={isActive(pathname, href)}

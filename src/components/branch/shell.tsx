@@ -1,0 +1,62 @@
+// Client wrapper for the branch shell — sidebar + header + main. The
+// branch layout (server component) fetches branch + access info and hands
+// it down; this component owns the mobile-drawer open/close state.
+"use client";
+import * as React from "react";
+import { BranchSidebar } from "./sidebar";
+import { BranchHeader, type BranchSwitcherOption } from "./header";
+import { BranchMobileNav } from "./mobile-nav";
+import type { Role } from "@/lib/permissions";
+
+export function BranchShell({
+  institutionName,
+  branchName,
+  branchId,
+  role,
+  user,
+  switcherBranches,
+  isSuperUser,
+  children,
+}: {
+  institutionName: string;
+  branchName: string;
+  branchId: string;
+  role: Role;
+  user: { name: string; email: string };
+  switcherBranches: BranchSwitcherOption[] | null;
+  isSuperUser: boolean;
+  children: React.ReactNode;
+}) {
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+
+  return (
+    <div className="flex min-h-screen bg-background-admin">
+      <BranchSidebar
+        institutionName={institutionName}
+        branchName={branchName}
+        branchId={branchId}
+        role={role}
+      />
+      <BranchMobileNav
+        open={mobileOpen}
+        onOpenChange={setMobileOpen}
+        institutionName={institutionName}
+        branchName={branchName}
+        branchId={branchId}
+        role={role}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <BranchHeader
+          institutionName={institutionName}
+          branchName={branchName}
+          branchId={branchId}
+          user={user}
+          switcherBranches={switcherBranches}
+          isSuperUser={isSuperUser}
+          onOpenMobileNav={() => setMobileOpen(true)}
+        />
+        <main className="flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8">{children}</main>
+      </div>
+    </div>
+  );
+}
