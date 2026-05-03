@@ -3,6 +3,7 @@
 // parent page can stay a thin server component.
 "use client";
 import * as React from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   Plus,
@@ -66,7 +67,6 @@ export function BranchesList() {
   const activate = trpc.branch.activate.useMutation();
 
   const [showInactive, setShowInactive] = React.useState(false);
-  const [addOpen, setAddOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Branch | null>(null);
   const [settingHeadFor, setSettingHeadFor] = React.useState<Branch | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = React.useState<Branch | null>(null);
@@ -126,8 +126,13 @@ export function BranchesList() {
             Manage your campuses and physical locations.
           </p>
         </div>
-        <Button variant="action" onClick={() => setAddOpen(true)}>
-          <Plus className="size-4" /> Add branch
+        {/* Create flow lives in the multi-step wizard at /settings/branches/new
+            (branch info → class structure → done). The in-page BranchDialog
+            below is still used for editing existing branches. */}
+        <Button variant="action" asChild>
+          <Link href="/settings/branches/new">
+            <Plus className="size-4" /> Add branch
+          </Link>
         </Button>
       </header>
 
@@ -170,12 +175,6 @@ export function BranchesList() {
         </section>
       )}
 
-      <BranchDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        members={members}
-        onSaved={refresh}
-      />
       {editing && (
         <BranchDialog
           open={!!editing}

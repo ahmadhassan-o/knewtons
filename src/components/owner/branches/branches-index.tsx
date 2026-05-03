@@ -1,7 +1,7 @@
 // Branches index card grid. Each card lifts on hover and pushes the owner
 // into the BRANCH shell at /b/<branchId>/dashboard. The "Add branch" CTA
-// jumps to /settings/branches where the existing BranchesList owns the
-// add-branch dialog — we don't duplicate that flow here.
+// goes to the multi-step wizard at /settings/branches/new — we don't
+// duplicate that flow here.
 "use client";
 import * as React from "react";
 import Link from "next/link";
@@ -54,7 +54,7 @@ export function BranchesIndex({
         </div>
         {canManage && (
           <Button variant="action" asChild>
-            <Link href="/settings/branches">
+            <Link href="/settings/branches/new">
               <Plus className="size-4" /> Add branch
             </Link>
           </Button>
