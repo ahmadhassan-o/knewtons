@@ -9,6 +9,8 @@ import { subscriptionRouter } from "./subscription";
 import { onboardingRouter } from "./onboarding";
 import { adminRouter } from "./admin";
 import { authRouter } from "./auth";
+import { classRouter } from "./class";
+import { sectionRouter } from "./section";
 
 export const appRouter = router({
   auth: authRouter,
@@ -20,6 +22,8 @@ export const appRouter = router({
   subscription: subscriptionRouter,
   onboarding: onboardingRouter,
   admin: adminRouter,
+  class: classRouter,
+  section: sectionRouter,
 });
 
 export type AppRouter = typeof appRouter;
