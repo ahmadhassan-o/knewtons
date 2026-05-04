@@ -21,6 +21,7 @@ import { sessions, users } from "@/db/schema/auth";
 import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner";
+import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { OwnerShell } from "@/components/owner/shell";
 import { getSubscriptionState, isUsable, type SubscriptionState } from "@/lib/subscription";
 import type { Role } from "@/lib/permissions";
@@ -91,6 +92,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         )}
         {children}
+        <FeedbackButton />
       </div>
     );
   }
@@ -157,6 +159,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       >
         {children}
       </OwnerShell>
+      <FeedbackButton />
     </>
   );
 }

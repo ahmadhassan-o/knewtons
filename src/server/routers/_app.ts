@@ -16,6 +16,7 @@ import { guardianRouter } from "./guardian";
 import { staffRouter } from "./staff";
 import { admissionRouter } from "./admission";
 import { documentRouter } from "./document";
+import { feedbackRouter } from "./feedback";
 
 export const appRouter = router({
   auth: authRouter,
@@ -34,6 +35,7 @@ export const appRouter = router({
   staff: staffRouter,
   admission: admissionRouter,
   document: documentRouter,
+  feedback: feedbackRouter,
 });
 
 export type AppRouter = typeof appRouter;

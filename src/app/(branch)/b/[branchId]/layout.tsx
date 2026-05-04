@@ -22,6 +22,7 @@ import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
 import { branches } from "@/db/schema/branches";
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner";
+import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { BranchShell } from "@/components/branch/shell";
 import { getSubscriptionState, isUsable, type SubscriptionState } from "@/lib/subscription";
 import type { Role } from "@/lib/permissions";
@@ -122,6 +123,7 @@ export default async function BranchLayout({
         >
           {children}
         </BranchShell>
+        <FeedbackButton />
       </>
     );
   }
@@ -203,6 +205,7 @@ export default async function BranchLayout({
       >
         {children}
       </BranchShell>
+      <FeedbackButton />
     </>
   );
 }
