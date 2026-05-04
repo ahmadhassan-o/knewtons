@@ -11,6 +11,11 @@ import { adminRouter } from "./admin";
 import { authRouter } from "./auth";
 import { classRouter } from "./class";
 import { sectionRouter } from "./section";
+import { studentRouter } from "./student";
+import { guardianRouter } from "./guardian";
+import { staffRouter } from "./staff";
+import { admissionRouter } from "./admission";
+import { documentRouter } from "./document";
 
 export const appRouter = router({
   auth: authRouter,
@@ -24,6 +29,11 @@ export const appRouter = router({
   admin: adminRouter,
   class: classRouter,
   section: sectionRouter,
+  student: studentRouter,
+  guardian: guardianRouter,
+  staff: staffRouter,
+  admission: admissionRouter,
+  document: documentRouter,
 });
 
 export type AppRouter = typeof appRouter;
