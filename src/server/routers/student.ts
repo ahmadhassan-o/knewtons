@@ -24,11 +24,13 @@ import {
 } from "@/db/schema/people";
 import { requirePermission, type Role } from "@/lib/permissions";
 import {
+  detectSiblings,
   generateGRNumber,
   nextRollNumber,
   validateBForm,
   validateCNIC,
 } from "@/lib/student-helpers";
+import { inArray } from "drizzle-orm";
 
 const genderEnum = z.enum(["male", "female", "other"]);
 const admissionStatusEnum = z.enum([
@@ -243,6 +245,47 @@ export const studentRouter = router({
         history: historyRows,
         documents: documentRows,
       };
+    }),
+
+  // Siblings = students that share at least one guardian with the named
+  // one. Backed by detectSiblings(); the second query pulls the
+  // siblings' display fields so the UI doesn't need a join.
+  siblings: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_students");
+
+      const found = await getStudentInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.id,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const ids = await detectSiblings(ctx.db, input.id);
+      if (ids.length === 0) return [];
+
+      const rows = await ctx.db
+        .select({
+          student: students,
+          branch: { id: branches.id, name: branches.name },
+          class: { id: classes.id, name: classes.name },
+          section: { id: sections.id, name: sections.name },
+        })
+        .from(students)
+        .innerJoin(branches, eq(branches.id, students.branchId))
+        .leftJoin(classes, eq(classes.id, students.currentClassId))
+        .leftJoin(sections, eq(sections.id, students.currentSectionId))
+        .where(
+          and(
+            inArray(students.id, ids),
+            // Tenant scope: only return siblings inside the same
+            // institution (across branches is fine).
+            eq(branches.institutionId, ctx.currentInstitution.id),
+          ),
+        )
+        .orderBy(asc(students.firstName));
+      return rows;
     }),
 
   create: tenantProcedure
