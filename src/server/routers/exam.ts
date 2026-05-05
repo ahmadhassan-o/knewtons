@@ -97,14 +97,16 @@ export const examRouter = router({
       z.object({
         branchId: z.string().min(1),
         academicYearId: z.string().min(1).optional(),
-        status: z
-          .enum([
-            "planned",
-            "in_progress",
-            "marks_entry",
-            "published",
-            "archived",
-          ])
+        statuses: z
+          .array(
+            z.enum([
+              "planned",
+              "in_progress",
+              "marks_entry",
+              "published",
+              "archived",
+            ]),
+          )
           .optional(),
       }),
     )
@@ -118,7 +120,8 @@ export const examRouter = router({
       const conds = [eq(exams.branchId, input.branchId)];
       if (input.academicYearId)
         conds.push(eq(exams.academicYearId, input.academicYearId));
-      if (input.status) conds.push(eq(exams.status, input.status));
+      if (input.statuses && input.statuses.length > 0)
+        conds.push(inArray(exams.status, input.statuses));
       const examRows = await ctx.db
         .select()
         .from(exams)

@@ -1,13 +1,27 @@
-import { GraduationCap } from "lucide-react";
-import { ComingSoon } from "@/components/owner/coming-soon";
+// Exams hub for a branch. Tabs are URL-driven so external links / the
+// branch dashboard can deep-link straight to a specific tab.
+import { gateBranchAccess } from "@/lib/branch-gate";
+import { hasPermission } from "@/lib/permissions";
+import { ExamsHub } from "@/components/branch/exams/exams-hub";
 
-export default function BranchExamsPage() {
+type Props = {
+  params: Promise<{ branchId: string }>;
+  searchParams: Promise<{ tab?: string }>;
+};
+
+export default async function BranchExamsPage({
+  params,
+  searchParams,
+}: Props) {
+  const { branchId } = await params;
+  const { tab } = await searchParams;
+  const { role } = await gateBranchAccess(branchId, "view_exams");
+
   return (
-    <ComingSoon
-      title="Exams & Results"
-      description="Annual, term-with-final, semester, continuous — all schemes built in. IBCC + HEC GPA result cards."
-      phase="Phase D"
-      icon={<GraduationCap />}
+    <ExamsHub
+      branchId={branchId}
+      initialTab={tab ?? "active"}
+      canManage={hasPermission(role, "manage_exams")}
     />
   );
 }
