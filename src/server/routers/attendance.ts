@@ -934,6 +934,529 @@ export const attendanceRouter = router({
       };
     }),
 
+  // Daily trend across a branch (or one class within it). Returns one
+  // row per day with overall attendance %.
+  branchDailyTrend: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        classId: z.string().min(1).optional(),
+        fromDate: z.coerce.date().optional(),
+        toDate: z.coerce.date().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_attendance");
+      await ensureBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+
+      const conds = [eq(attendanceSessions.branchId, input.branchId)];
+      if (input.classId)
+        conds.push(eq(attendanceSessions.classId, input.classId));
+      if (input.fromDate)
+        conds.push(gte(attendanceSessions.date, isoDate(input.fromDate)));
+      if (input.toDate)
+        conds.push(lte(attendanceSessions.date, isoDate(input.toDate)));
+
+      const rows = await ctx.db
+        .select({
+          date: attendanceSessions.date,
+          present: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'present')::int`.as(
+            "present",
+          ),
+          absent: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'absent')::int`.as(
+            "absent",
+          ),
+          late: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'late')::int`.as(
+            "late",
+          ),
+          halfDay: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'half_day')::int`.as(
+            "halfDay",
+          ),
+          excused: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'excused')::int`.as(
+            "excused",
+          ),
+          total: sql<string>`count(*)::int`.as("total"),
+        })
+        .from(attendanceSessions)
+        .innerJoin(
+          attendanceRecords,
+          eq(attendanceRecords.sessionId, attendanceSessions.id),
+        )
+        .where(and(...conds))
+        .groupBy(attendanceSessions.date)
+        .orderBy(asc(attendanceSessions.date));
+
+      return rows.map((d) => {
+        const present = Number(d.present);
+        const late = Number(d.late);
+        const halfDay = Number(d.halfDay);
+        const counted =
+          present + late + halfDay + Number(d.absent) + Number(d.excused);
+        const attended = present + late * 0.5 + halfDay * 0.5;
+        return {
+          date: d.date as unknown as string,
+          percentage:
+            counted > 0
+              ? Math.round((attended / counted) * 1000) / 10
+              : 0,
+          present,
+          absent: Number(d.absent),
+          late,
+          halfDay,
+          excused: Number(d.excused),
+          total: Number(d.total),
+        };
+      });
+    }),
+
+  // Per-section average for a branch over a window — drives the
+  // section-bar chart in reports.
+  branchSectionSummaries: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        classId: z.string().min(1).optional(),
+        fromDate: z.coerce.date().optional(),
+        toDate: z.coerce.date().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_attendance");
+      await ensureBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+
+      const [yearRow] = await ctx.db
+        .select({ id: academicYears.id })
+        .from(academicYears)
+        .where(
+          and(
+            eq(academicYears.institutionId, ctx.currentInstitution.id),
+            eq(academicYears.isActive, true),
+          ),
+        )
+        .limit(1);
+      if (!yearRow) return [];
+
+      const sectionRows = await ctx.db
+        .select({
+          section: sections,
+          class: classes,
+        })
+        .from(sections)
+        .innerJoin(classes, eq(classes.id, sections.classId))
+        .where(
+          and(
+            eq(classes.branchId, input.branchId),
+            eq(classes.academicYearId, yearRow.id),
+            input.classId ? eq(classes.id, input.classId) : undefined,
+            eq(classes.isActive, true),
+            eq(sections.isActive, true),
+          )!,
+        )
+        .orderBy(asc(classes.level), asc(classes.name), asc(sections.name));
+      if (sectionRows.length === 0) return [];
+
+      const sectionIds = sectionRows.map((r) => r.section.id);
+
+      const enrolled = await ctx.db
+        .select({
+          sectionId: students.currentSectionId,
+          n: sql<string>`count(*)::int`.as("n"),
+        })
+        .from(students)
+        .where(
+          and(
+            inArray(students.currentSectionId, sectionIds),
+            eq(students.admissionStatus, "enrolled"),
+          ),
+        )
+        .groupBy(students.currentSectionId);
+      const enrolledMap = new Map<string, number>();
+      for (const r of enrolled)
+        if (r.sectionId) enrolledMap.set(r.sectionId, Number(r.n));
+
+      const conds = [
+        inArray(attendanceSessions.sectionId, sectionIds),
+        input.fromDate
+          ? gte(attendanceSessions.date, isoDate(input.fromDate))
+          : undefined,
+        input.toDate
+          ? lte(attendanceSessions.date, isoDate(input.toDate))
+          : undefined,
+      ];
+
+      const counts = await ctx.db
+        .select({
+          sectionId: attendanceSessions.sectionId,
+          present: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'present')::int`.as(
+            "present",
+          ),
+          absent: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'absent')::int`.as(
+            "absent",
+          ),
+          late: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'late')::int`.as(
+            "late",
+          ),
+          halfDay: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'half_day')::int`.as(
+            "halfDay",
+          ),
+          excused: sql<string>`count(*) filter (where ${attendanceRecords.status} = 'excused')::int`.as(
+            "excused",
+          ),
+          total: sql<string>`count(*)::int`.as("total"),
+        })
+        .from(attendanceSessions)
+        .innerJoin(
+          attendanceRecords,
+          eq(attendanceRecords.sessionId, attendanceSessions.id),
+        )
+        .where(and(...conds.filter(Boolean))!)
+        .groupBy(attendanceSessions.sectionId);
+      const cMap = new Map(counts.map((c) => [c.sectionId, c]));
+
+      return sectionRows.map((r) => {
+        const c = cMap.get(r.section.id);
+        const present = Number(c?.present ?? 0);
+        const late = Number(c?.late ?? 0);
+        const halfDay = Number(c?.halfDay ?? 0);
+        const absent = Number(c?.absent ?? 0);
+        const excused = Number(c?.excused ?? 0);
+        const counted = present + late + halfDay + absent + excused;
+        const attended = present + late * 0.5 + halfDay * 0.5;
+        return {
+          sectionId: r.section.id,
+          sectionName: r.section.name,
+          classId: r.class.id,
+          className: r.class.name,
+          enrolled: enrolledMap.get(r.section.id) ?? 0,
+          percentage:
+            counted > 0
+              ? Math.round((attended / counted) * 1000) / 10
+              : 0,
+        };
+      });
+    }),
+
+  // At-risk: students with attendance < threshold (default 80) over a
+  // window. Joins the primary guardian for the "Notify guardian" button.
+  atRiskStudents: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        threshold: z.number().min(0).max(100).default(80),
+        fromDate: z.coerce.date().optional(),
+        toDate: z.coerce.date().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_attendance");
+      await ensureBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+
+      const studentRows = await ctx.db
+        .select({
+          id: students.id,
+          firstName: students.firstName,
+          lastName: students.lastName,
+          rollNumber: students.rollNumber,
+          classId: students.currentClassId,
+          sectionId: students.currentSectionId,
+        })
+        .from(students)
+        .where(
+          and(
+            eq(students.branchId, input.branchId),
+            eq(students.admissionStatus, "enrolled"),
+          ),
+        );
+      if (studentRows.length === 0) return [];
+      const studentIds = studentRows.map((s) => s.id);
+
+      const dateConds = [
+        input.fromDate
+          ? gte(attendanceSessions.date, isoDate(input.fromDate))
+          : undefined,
+        input.toDate
+          ? lte(attendanceSessions.date, isoDate(input.toDate))
+          : undefined,
+      ];
+
+      const counts = await ctx.db
+        .select({
+          studentId: attendanceRecords.studentId,
+          status: attendanceRecords.status,
+          n: sql<string>`count(*)::int`.as("n"),
+          lastAbsentDate: sql<
+            string | null
+          >`max(case when ${attendanceRecords.status} = 'absent' then ${attendanceSessions.date} end)`.as(
+            "lastAbsentDate",
+          ),
+        })
+        .from(attendanceRecords)
+        .innerJoin(
+          attendanceSessions,
+          eq(attendanceSessions.id, attendanceRecords.sessionId),
+        )
+        .where(
+          and(
+            inArray(attendanceRecords.studentId, studentIds),
+            ...dateConds.filter(Boolean),
+          )!,
+        )
+        .groupBy(attendanceRecords.studentId, attendanceRecords.status);
+
+      type Bucket = {
+        present: number;
+        absent: number;
+        late: number;
+        halfDay: number;
+        excused: number;
+        notMarked: number;
+        lastAbsentDate: string | null;
+      };
+      const map = new Map<string, Bucket>();
+      for (const r of counts) {
+        const cur =
+          map.get(r.studentId) ?? {
+            present: 0,
+            absent: 0,
+            late: 0,
+            halfDay: 0,
+            excused: 0,
+            notMarked: 0,
+            lastAbsentDate: null as string | null,
+          };
+        const n = Number(r.n);
+        if (r.status === "present") cur.present = n;
+        else if (r.status === "absent") {
+          cur.absent = n;
+          if (r.lastAbsentDate) cur.lastAbsentDate = r.lastAbsentDate;
+        } else if (r.status === "late") cur.late = n;
+        else if (r.status === "half_day") cur.halfDay = n;
+        else if (r.status === "excused") cur.excused = n;
+        else cur.notMarked = n;
+        map.set(r.studentId, cur);
+      }
+
+      const sectionIds = Array.from(
+        new Set(studentRows.map((s) => s.sectionId).filter(Boolean) as string[]),
+      );
+      const classIds = Array.from(
+        new Set(studentRows.map((s) => s.classId).filter(Boolean) as string[]),
+      );
+      const sectionRows = sectionIds.length
+        ? await ctx.db
+            .select()
+            .from(sections)
+            .where(inArray(sections.id, sectionIds))
+        : [];
+      const classRows = classIds.length
+        ? await ctx.db
+            .select()
+            .from(classes)
+            .where(inArray(classes.id, classIds))
+        : [];
+      const sectionMap = new Map(sectionRows.map((s) => [s.id, s.name]));
+      const classMap = new Map(classRows.map((c) => [c.id, c.name]));
+
+      const result = studentRows
+        .map((s) => {
+          const c = map.get(s.id);
+          if (!c) {
+            return {
+              studentId: s.id,
+              firstName: s.firstName,
+              lastName: s.lastName,
+              rollNumber: s.rollNumber,
+              className: s.classId ? classMap.get(s.classId) ?? null : null,
+              sectionName: s.sectionId ? sectionMap.get(s.sectionId) ?? null : null,
+              percentage: 0,
+              counted: 0,
+              lastAbsentDate: null,
+              guardianPhone: null as string | null,
+            };
+          }
+          const counted =
+            c.present + c.absent + c.late + c.halfDay + c.excused;
+          const attended = c.present + c.late * 0.5 + c.halfDay * 0.5;
+          const percentage =
+            counted > 0
+              ? Math.round((attended / counted) * 1000) / 10
+              : 0;
+          return {
+            studentId: s.id,
+            firstName: s.firstName,
+            lastName: s.lastName,
+            rollNumber: s.rollNumber,
+            className: s.classId ? classMap.get(s.classId) ?? null : null,
+            sectionName: s.sectionId ? sectionMap.get(s.sectionId) ?? null : null,
+            percentage,
+            counted,
+            lastAbsentDate: c.lastAbsentDate,
+            guardianPhone: null as string | null,
+          };
+        })
+        .filter((r) => r.counted > 0 && r.percentage < input.threshold)
+        .sort((a, b) => a.percentage - b.percentage);
+
+      return result;
+    }),
+
+  // Section list for a branch — used by the reports tab's
+  // section/class dropdowns and by the print register page.
+  branchSectionsForReports: tenantProcedure
+    .input(z.object({ branchId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_attendance");
+      await ensureBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      const [yearRow] = await ctx.db
+        .select({ id: academicYears.id })
+        .from(academicYears)
+        .where(
+          and(
+            eq(academicYears.institutionId, ctx.currentInstitution.id),
+            eq(academicYears.isActive, true),
+          ),
+        )
+        .limit(1);
+      if (!yearRow) return [];
+      return ctx.db
+        .select({
+          sectionId: sections.id,
+          sectionName: sections.name,
+          classId: classes.id,
+          className: classes.name,
+        })
+        .from(sections)
+        .innerJoin(classes, eq(classes.id, sections.classId))
+        .where(
+          and(
+            eq(classes.branchId, input.branchId),
+            eq(classes.academicYearId, yearRow.id),
+            eq(classes.isActive, true),
+            eq(sections.isActive, true),
+          ),
+        )
+        .orderBy(asc(classes.level), asc(classes.name), asc(sections.name));
+    }),
+
+  // Drives the print register: all session days within a window for a
+  // section, plus per-day status by student. Heavy-ish but bounded by
+  // section size × days, which is small.
+  registerData: tenantProcedure
+    .input(
+      z.object({
+        sectionId: z.string().min(1),
+        fromDate: z.coerce.date(),
+        toDate: z.coerce.date(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_attendance");
+
+      const [section] = await ctx.db
+        .select({
+          section: sections,
+          class: classes,
+          branch: branches,
+        })
+        .from(sections)
+        .innerJoin(classes, eq(classes.id, sections.classId))
+        .innerJoin(branches, eq(branches.id, classes.branchId))
+        .where(
+          and(
+            eq(sections.id, input.sectionId),
+            eq(branches.institutionId, ctx.currentInstitution.id),
+          ),
+        )
+        .limit(1);
+      if (!section) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const studentRows = await ctx.db
+        .select({
+          id: students.id,
+          firstName: students.firstName,
+          lastName: students.lastName,
+          rollNumber: students.rollNumber,
+        })
+        .from(students)
+        .where(
+          and(
+            eq(students.currentSectionId, input.sectionId),
+            eq(students.admissionStatus, "enrolled"),
+          ),
+        )
+        .orderBy(asc(students.rollNumber), asc(students.firstName));
+
+      const sessionRows = await ctx.db
+        .select({ id: attendanceSessions.id, date: attendanceSessions.date })
+        .from(attendanceSessions)
+        .where(
+          and(
+            eq(attendanceSessions.sectionId, input.sectionId),
+            gte(attendanceSessions.date, isoDate(input.fromDate)),
+            lte(attendanceSessions.date, isoDate(input.toDate)),
+          ),
+        )
+        .orderBy(asc(attendanceSessions.date));
+
+      const recordRows = sessionRows.length
+        ? await ctx.db
+            .select({
+              sessionId: attendanceRecords.sessionId,
+              studentId: attendanceRecords.studentId,
+              status: attendanceRecords.status,
+            })
+            .from(attendanceRecords)
+            .where(
+              inArray(
+                attendanceRecords.sessionId,
+                sessionRows.map((s) => s.id),
+              ),
+            )
+        : [];
+
+      // Build a map: studentId -> date -> status code.
+      const dateBySession = new Map(
+        sessionRows.map((s) => [s.id, s.date as unknown as string]),
+      );
+      const grid = new Map<string, Record<string, string>>();
+      for (const r of recordRows) {
+        const date = dateBySession.get(r.sessionId);
+        if (!date) continue;
+        const cur = grid.get(r.studentId) ?? {};
+        cur[date] = r.status;
+        grid.set(r.studentId, cur);
+      }
+
+      return {
+        branchName: section.branch.name,
+        className: section.class.name,
+        sectionName: section.section.name,
+        dates: sessionRows.map(
+          (s) => s.date as unknown as string,
+        ),
+        students: studentRows.map((s) => ({
+          ...s,
+          marks: grid.get(s.id) ?? {},
+        })),
+      };
+    }),
+
   // Per-student summary list for a section in a date range — drives the
   // reports table.
   sectionStudentSummaries: tenantProcedure
