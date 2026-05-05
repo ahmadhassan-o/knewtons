@@ -1,7 +1,7 @@
-// Branches index card grid. Each card lifts on hover and pushes the owner
-// into the BRANCH shell at /b/<branchId>/dashboard. The "Add branch" CTA
-// goes to the multi-step wizard at /settings/branches/new — we don't
-// duplicate that flow here.
+// Branches index card grid. Owners cannot enter the branch shell —
+// each card now leads to the read-only summary at
+// /branches/<id>/summary. The "Add branch" CTA still goes to the
+// multi-step wizard at /settings/branches/new.
 "use client";
 import * as React from "react";
 import Link from "next/link";
@@ -12,10 +12,11 @@ import {
   ArrowRight,
   ChevronDown,
   Users,
-  GraduationCap,
   UsersRound,
+  DollarSign,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatPKR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 
 export type BranchCard = {
@@ -28,6 +29,7 @@ export type BranchCard = {
   staffCount: number;
   classCount: number;
   studentCount: number;
+  thisMonthCollection: number;
 };
 
 export function BranchesIndex({
@@ -49,7 +51,8 @@ export function BranchesIndex({
             Branches
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Enter a branch to manage operations, or oversee them from here.
+            Read-only summaries for each branch. Branch admins handle the
+            day-to-day work inside.
           </p>
         </div>
         {canManage && (
@@ -152,25 +155,25 @@ function BranchCardItem({
       </p>
 
       <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-border-soft pt-3 text-xs">
-        <Stat icon={<Users className="size-3.5" />} label="Staff" value={branch.staffCount} />
-        <Stat
-          icon={<GraduationCap className="size-3.5" />}
-          label="Classes"
-          value={branch.classCount}
-        />
         <Stat
           icon={<UsersRound className="size-3.5" />}
           label="Students"
           value={branch.studentCount}
         />
+        <Stat icon={<Users className="size-3.5" />} label="Staff" value={branch.staffCount} />
+        <Stat
+          icon={<DollarSign className="size-3.5" />}
+          label="This month"
+          value={formatPKR(branch.thisMonthCollection, { withPrefix: false })}
+        />
       </dl>
 
       <div className="mt-4 pt-3">
         <Link
-          href={`/b/${branch.id}/dashboard`}
+          href={`/branches/${branch.id}/summary`}
           className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary-50 px-3 py-2 text-sm font-medium text-primary-700 transition group-hover:bg-primary-100"
         >
-          Enter branch
+          View summary
           <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
         </Link>
       </div>

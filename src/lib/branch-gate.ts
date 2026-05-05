@@ -4,6 +4,12 @@
 // in this branch — and bails out (redirect) when any check fails. The
 // branch shell layout already vetted this once; we re-check at the page
 // level so direct hits to a sub-route never bypass the permission gate.
+//
+// Architectural note: institution `owner` role is deliberately blocked
+// from the branch shell entirely. Owners look at their institution
+// strategically — see /branches/<id>/summary for the read-only
+// per-branch view. Platform admins (debugging a tenant) continue to
+// pass through.
 import "server-only";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -60,6 +66,14 @@ export async function gateBranchAccess(
     .limit(1);
 
   const role = (membership?.role ?? null) as Role | null;
+
+  // Owners cannot enter the branch shell. They get the read-only
+  // summary instead. (Platform admins handled above; HR continues to
+  // pass through for staff-management flows.)
+  if (role === "owner") {
+    redirect(`/branches/${branchId}/summary`);
+  }
+
   if (!role || !hasPermission(role, required)) {
     redirect(`/b/${branchId}/dashboard`);
   }

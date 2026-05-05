@@ -27,7 +27,11 @@ import { BranchShell } from "@/components/branch/shell";
 import { getSubscriptionState, isUsable, type SubscriptionState } from "@/lib/subscription";
 import type { Role } from "@/lib/permissions";
 
-const SUPER_USER_ROLES = new Set<Role>(["owner", "hr"]);
+// HR is the only "super user" left at the layout level — they can roam
+// any branch within their institution to manage staff. Owners are
+// architecturally barred from the branch shell; they see read-only
+// summaries at /branches/<id>/summary.
+const SUPER_USER_ROLES = new Set<Role>(["hr"]);
 
 export default async function BranchLayout({
   children,
@@ -172,6 +176,15 @@ export default async function BranchLayout({
   );
   const effective = sorted[0];
   const role = effective.role as Role;
+
+  // Architecture pivot: owners cannot enter the branch shell. They
+  // manage strategically from /dashboard + /branches and drill into
+  // /branches/<id>/summary for a read-only per-branch view. Platform
+  // admins were short-circuited above, so this redirect only fires for
+  // real institution owners.
+  if (role === "owner") {
+    redirect(`/branches/${branchId}/summary`);
+  }
 
   // Subscription gate — same redirect map as the (app) layout. Non-usable
   // states never reach the operational shell.

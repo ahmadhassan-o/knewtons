@@ -121,10 +121,10 @@ function BranchCard({ branch, index }: { branch: BranchPerf; index: number }) {
       </dl>
 
       <Link
-        href={`/b/${branch.id}/dashboard`}
+        href={`/branches/${branch.id}/summary`}
         className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary-50 px-3 py-1.5 text-xs font-medium text-primary-700 transition group-hover:bg-primary-100"
       >
-        Enter
+        View summary
         <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
       </Link>
     </motion.div>
