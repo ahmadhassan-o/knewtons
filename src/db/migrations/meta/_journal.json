@@ -57,6 +57,13 @@
       "when": 1777921554216,
       "tag": "0007_cooing_starfox",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1777973706294,
+      "tag": "0008_broken_redwing",
+      "breakpoints": true
     }
   ]
 }

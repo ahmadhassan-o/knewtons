@@ -16,6 +16,9 @@ import { guardianRouter } from "./guardian";
 import { staffRouter } from "./staff";
 import { admissionRouter } from "./admission";
 import { documentRouter } from "./document";
+import { feeCategoryRouter } from "./feeCategory";
+import { feeStructureRouter } from "./feeStructure";
+import { feeConcessionRouter } from "./feeConcession";
 import { feedbackRouter } from "./feedback";
 
 export const appRouter = router({
@@ -35,6 +38,9 @@ export const appRouter = router({
   staff: staffRouter,
   admission: admissionRouter,
   document: documentRouter,
+  feeCategory: feeCategoryRouter,
+  feeStructure: feeStructureRouter,
+  feeConcession: feeConcessionRouter,
   feedback: feedbackRouter,
 });
 

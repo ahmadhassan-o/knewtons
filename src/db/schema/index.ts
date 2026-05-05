@@ -8,4 +8,5 @@ export * from "./billing";
 export * from "./academics";
 export * from "./classes";
 export * from "./people";
+export * from "./fees";
 export * from "./feedback";
