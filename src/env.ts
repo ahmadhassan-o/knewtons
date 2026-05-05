@@ -9,6 +9,9 @@ const schema = z.object({
   APP_URL: z.string().url(),
   ROOT_DOMAIN: z.string().min(1),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().email().optional(),
+  EMAIL_FROM_NAME: z.string().min(1).optional(),
 });
 
 const parsed = schema.safeParse(process.env);

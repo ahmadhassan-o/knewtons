@@ -42,7 +42,12 @@ export function InviteDialog({
   open: boolean;
   onOpenChange: (next: boolean) => void;
   branches: Branch[];
-  onInvited: (result: { email: string; tempPassword: string }) => void;
+  onInvited: (result: {
+    email: string;
+    tempPassword: string;
+    emailSent: boolean;
+    emailError?: string;
+  }) => void;
 }) {
   const rolesQuery = trpc.team.getRoleOptions.useQuery(undefined, {
     enabled: open,
@@ -92,7 +97,12 @@ export function InviteDialog({
         branchId: values.branchId,
       });
       onOpenChange(false);
-      onInvited({ email: result.email, tempPassword: result.tempPassword });
+      onInvited({
+        email: result.email,
+        tempPassword: result.tempPassword,
+        emailSent: result.emailSent,
+        emailError: result.emailError,
+      });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Invite failed";
       if (msg.toLowerCase().includes("email")) {
@@ -109,7 +119,7 @@ export function InviteDialog({
         <DialogHeader>
           <DialogTitle>Invite team member</DialogTitle>
           <DialogDescription>
-            We'll create an account and a temp password — you'll see it on the next screen.
+            We'll create their account and email a sign-in link with a one-time password.
           </DialogDescription>
         </DialogHeader>
 

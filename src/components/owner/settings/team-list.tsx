@@ -90,9 +90,12 @@ export function TeamList({
   const resend = trpc.team.resendInvite.useMutation();
 
   const [inviteOpen, setInviteOpen] = React.useState(false);
-  const [success, setSuccess] = React.useState<{ email: string; tempPassword: string } | null>(
-    null,
-  );
+  const [success, setSuccess] = React.useState<{
+    email: string;
+    tempPassword: string;
+    emailSent: boolean;
+    emailError?: string;
+  } | null>(null);
   const [changingRole, setChangingRole] = React.useState<Member | null>(null);
   const [confirmRemove, setConfirmRemove] = React.useState<Member | null>(null);
   const [confirmResend, setConfirmResend] = React.useState<Member | null>(null);
@@ -137,7 +140,12 @@ export function TeamList({
     try {
       const result = await resend.mutateAsync({ membershipId: member.membershipId });
       setConfirmResend(null);
-      setSuccess({ email: result.email, tempPassword: result.tempPassword });
+      setSuccess({
+        email: result.email,
+        tempPassword: result.tempPassword,
+        emailSent: result.emailSent,
+        emailError: result.emailError,
+      });
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not resend invite");
@@ -254,6 +262,8 @@ export function TeamList({
           }}
           email={success.email}
           tempPassword={success.tempPassword}
+          emailSent={success.emailSent}
+          emailError={success.emailError}
         />
       )}
 

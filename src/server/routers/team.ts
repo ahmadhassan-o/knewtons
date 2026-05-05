@@ -15,8 +15,11 @@ import { users, accounts } from "@/db/schema/auth";
 import {
   requirePermission,
   assignableRoles,
+  ROLE_LABELS,
   type Role,
 } from "@/lib/permissions";
+import { sendEmail, renderInviteEmail } from "@/lib/email";
+import { env } from "@/env";
 
 const generatePassword = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 16);
 
@@ -166,6 +169,16 @@ export const teamRouter = router({
       const tempPassword = generatePassword();
       const hash = await hashPassword(tempPassword);
 
+      let branchName: string | null = null;
+      if (branchId) {
+        const [b] = await ctx.db
+          .select({ name: branches.name })
+          .from(branches)
+          .where(eq(branches.id, branchId))
+          .limit(1);
+        branchName = b?.name ?? null;
+      }
+
       const result = await ctx.db.transaction(async (tx) => {
         // Find or create the user. If they already exist with the same
         // email we link them to this institution rather than creating a
@@ -246,7 +259,43 @@ export const teamRouter = router({
         return { membershipId: createdMembership.id, userId };
       });
 
-      return { membershipId: result.membershipId, email, tempPassword };
+      let emailSent = false;
+      let emailError: string | undefined;
+      try {
+        const inviterName = ctx.user.name ?? ctx.user.email ?? "A teammate";
+        const signInUrl = `${env.APP_URL.replace(/\/$/, "")}/sign-in`;
+        const rendered = renderInviteEmail({
+          inviterName,
+          institutionName: ctx.currentInstitution.name,
+          inviteeEmail: email,
+          role: ROLE_LABELS[input.role as Role] ?? input.role,
+          branchName,
+          signInUrl,
+          tempPassword,
+        });
+        const sendResult = await sendEmail({
+          to: email,
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.text,
+        });
+        emailSent = !sendResult.skipped;
+        if (sendResult.skipped) {
+          emailError = "Email service is not configured.";
+        }
+      } catch (e) {
+        emailSent = false;
+        emailError =
+          e instanceof Error ? e.message : "Email could not be sent.";
+      }
+
+      return {
+        membershipId: result.membershipId,
+        email,
+        tempPassword,
+        emailSent,
+        emailError,
+      };
     }),
 
   changeRole: tenantProcedure
@@ -342,11 +391,21 @@ export const teamRouter = router({
       if (!target) throw new TRPCError({ code: "NOT_FOUND" });
 
       const [user] = await ctx.db
-        .select({ email: users.email })
+        .select({ email: users.email, name: users.name })
         .from(users)
         .where(eq(users.id, target.userId))
         .limit(1);
       if (!user) throw new TRPCError({ code: "NOT_FOUND" });
+
+      let branchName: string | null = null;
+      if (target.branchId) {
+        const [b] = await ctx.db
+          .select({ name: branches.name })
+          .from(branches)
+          .where(eq(branches.id, target.branchId))
+          .limit(1);
+        branchName = b?.name ?? null;
+      }
 
       const tempPassword = generatePassword();
       const hash = await hashPassword(tempPassword);
@@ -371,7 +430,37 @@ export const teamRouter = router({
           .where(eq(memberships.id, target.id));
       });
 
-      return { email: user.email, tempPassword };
+      let emailSent = false;
+      let emailError: string | undefined;
+      try {
+        const inviterName = ctx.user.name ?? ctx.user.email ?? "A teammate";
+        const signInUrl = `${env.APP_URL.replace(/\/$/, "")}/sign-in`;
+        const rendered = renderInviteEmail({
+          inviterName,
+          institutionName: ctx.currentInstitution.name,
+          inviteeEmail: user.email,
+          role: ROLE_LABELS[target.role as Role] ?? target.role,
+          branchName,
+          signInUrl,
+          tempPassword,
+        });
+        const sendResult = await sendEmail({
+          to: user.email,
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.text,
+        });
+        emailSent = !sendResult.skipped;
+        if (sendResult.skipped) {
+          emailError = "Email service is not configured.";
+        }
+      } catch (e) {
+        emailSent = false;
+        emailError =
+          e instanceof Error ? e.message : "Email could not be sent.";
+      }
+
+      return { email: user.email, tempPassword, emailSent, emailError };
     }),
 
   getRoleOptions: tenantProcedure.query(({ ctx }) => {
