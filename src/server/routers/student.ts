@@ -31,6 +31,7 @@ import {
   validateCNIC,
 } from "@/lib/student-helpers";
 import { inArray } from "drizzle-orm";
+import { importStudentRowSchema } from "@/lib/import-schemas";
 
 const genderEnum = z.enum(["male", "female", "other"]);
 const admissionStatusEnum = z.enum([
@@ -866,4 +867,451 @@ export const studentRouter = router({
 
       return { promoted: result, total: input.studentIds.length };
     }),
+
+  // CSV-import validation. Each row is a mapped string-valued record from
+  // the wizard's column-mapper. We run row-level Zod validation, then
+  // cross-check class / section names and detect siblings within the
+  // batch via shared guardian CNIC.
+  validateImportBatch: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        rows: z
+          .array(z.record(z.string(), z.string()))
+          .min(1)
+          .max(2000),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+
+      const branch = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // Active classes for this branch (with sections) — we resolve names.
+      const activeYearId = await getActiveAcademicYearId(
+        ctx.db,
+        ctx.currentInstitution.id,
+      );
+      const classRows = await ctx.db
+        .select({ class: classes, section: sections })
+        .from(classes)
+        .leftJoin(sections, eq(sections.classId, classes.id))
+        .where(
+          and(
+            eq(classes.branchId, input.branchId),
+            eq(classes.academicYearId, activeYearId),
+          ),
+        );
+
+      type ClassResolved = {
+        id: string;
+        name: string;
+        sections: { id: string; name: string }[];
+      };
+      const classByName = new Map<string, ClassResolved>();
+      for (const r of classRows) {
+        const key = r.class.name.toLowerCase();
+        const existing = classByName.get(key);
+        if (existing) {
+          if (r.section)
+            existing.sections.push({
+              id: r.section.id,
+              name: r.section.name,
+            });
+        } else {
+          classByName.set(key, {
+            id: r.class.id,
+            name: r.class.name,
+            sections: r.section
+              ? [{ id: r.section.id, name: r.section.name }]
+              : [],
+          });
+        }
+      }
+
+      // First pass: per-row Zod validation.
+      type RowResult = {
+        rowIndex: number;
+        status: "valid" | "warning" | "error";
+        issues: string[];
+      };
+      const cnicCounts = new Map<string, number>();
+      for (const row of input.rows) {
+        const c = row.guardian1Cnic?.trim();
+        if (c) cnicCounts.set(c, (cnicCounts.get(c) ?? 0) + 1);
+      }
+
+      const results: RowResult[] = input.rows.map((row, rowIndex) => {
+        const issues: string[] = [];
+        let hasError = false;
+        const parsed = importStudentRowSchema.safeParse(rowToShape(row));
+        if (!parsed.success) {
+          for (const e of parsed.error.issues) {
+            issues.push(`${e.path.join(".") || "row"}: ${e.message}`);
+          }
+          hasError = true;
+        } else {
+          // Class / section cross-check.
+          if (parsed.data.className) {
+            const found = classByName.get(parsed.data.className.toLowerCase());
+            if (!found) {
+              issues.push(
+                `Class "${parsed.data.className}" not found in this branch`,
+              );
+              hasError = true;
+            } else if (parsed.data.sectionName) {
+              const sec = found.sections.find(
+                (s) =>
+                  s.name.toLowerCase() ===
+                  parsed.data.sectionName!.toLowerCase(),
+              );
+              if (!sec) {
+                issues.push(
+                  `Section "${parsed.data.sectionName}" not found in class "${parsed.data.className}"`,
+                );
+                hasError = true;
+              }
+            }
+          } else if (parsed.data.sectionName) {
+            issues.push("Section provided without a class");
+            hasError = true;
+          }
+          // Sibling detection within batch.
+          const cnic = parsed.data.guardian1.cnic;
+          if (cnic && (cnicCounts.get(cnic) ?? 0) > 1) {
+            issues.push(
+              "Sibling detected within batch (shared guardian 1 CNIC)",
+            );
+          }
+          if (!parsed.data.bForm) {
+            issues.push("B-Form missing (recommended)");
+          }
+        }
+
+        return {
+          rowIndex,
+          status: hasError
+            ? ("error" as const)
+            : issues.length > 0
+              ? ("warning" as const)
+              : ("valid" as const),
+          issues,
+        };
+      });
+
+      return {
+        results,
+        knownClasses: Array.from(classByName.values()).map((c) => ({
+          id: c.id,
+          name: c.name,
+          sections: c.sections,
+        })),
+      };
+    }),
+
+  commitImportBatch: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        rows: z
+          .array(z.record(z.string(), z.string()))
+          .min(1)
+          .max(2000),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+
+      const branch = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const activeYearId = await getActiveAcademicYearId(
+        ctx.db,
+        ctx.currentInstitution.id,
+      );
+
+      const classRows = await ctx.db
+        .select({ class: classes, section: sections })
+        .from(classes)
+        .leftJoin(sections, eq(sections.classId, classes.id))
+        .where(
+          and(
+            eq(classes.branchId, input.branchId),
+            eq(classes.academicYearId, activeYearId),
+          ),
+        );
+      type ClassResolved = {
+        id: string;
+        name: string;
+        sections: { id: string; name: string }[];
+      };
+      const classByName = new Map<string, ClassResolved>();
+      for (const r of classRows) {
+        const key = r.class.name.toLowerCase();
+        const existing = classByName.get(key);
+        if (existing) {
+          if (r.section)
+            existing.sections.push({
+              id: r.section.id,
+              name: r.section.name,
+            });
+        } else {
+          classByName.set(key, {
+            id: r.class.id,
+            name: r.class.name,
+            sections: r.section
+              ? [{ id: r.section.id, name: r.section.name }]
+              : [],
+          });
+        }
+      }
+
+      const errors: { rowIndex: number; error: string }[] = [];
+      let imported = 0;
+      let siblingMatches = 0;
+
+      // Process in chunks of 50 rows, each chunk in its own transaction so
+      // a single bad row only rolls back its own chunk.
+      const chunkSize = 50;
+      for (let start = 0; start < input.rows.length; start += chunkSize) {
+        const slice = input.rows.slice(start, start + chunkSize);
+
+        await ctx.db.transaction(async (tx) => {
+          for (let i = 0; i < slice.length; i++) {
+            const rowIndex = start + i;
+            const row = slice[i];
+            try {
+              const parsed = importStudentRowSchema.safeParse(rowToShape(row));
+              if (!parsed.success) {
+                errors.push({
+                  rowIndex,
+                  error: parsed.error.issues
+                    .map((e) => `${e.path.join(".") || "row"}: ${e.message}`)
+                    .join("; "),
+                });
+                continue;
+              }
+              const data = parsed.data;
+
+              let classId: string | null = null;
+              let sectionId: string | null = null;
+              let resolvedRoll: number | null = null;
+              if (data.className) {
+                const cls = classByName.get(data.className.toLowerCase());
+                if (!cls) {
+                  errors.push({
+                    rowIndex,
+                    error: `Class "${data.className}" not found`,
+                  });
+                  continue;
+                }
+                classId = cls.id;
+                if (data.sectionName) {
+                  const sec = cls.sections.find(
+                    (s) =>
+                      s.name.toLowerCase() ===
+                      data.sectionName!.toLowerCase(),
+                  );
+                  if (!sec) {
+                    errors.push({
+                      rowIndex,
+                      error: `Section "${data.sectionName}" not in class "${data.className}"`,
+                    });
+                    continue;
+                  }
+                  sectionId = sec.id;
+                  resolvedRoll =
+                    data.rollNumber ?? (await nextRollNumber(tx, sec.id));
+                }
+              }
+
+              const grNumber = await generateGRNumber(
+                tx,
+                ctx.currentInstitution.id,
+              );
+
+              const [studentRow] = await tx
+                .insert(students)
+                .values({
+                  branchId: input.branchId,
+                  grNumber,
+                  bForm: data.bForm ?? null,
+                  firstName: data.firstName,
+                  lastName: data.lastName,
+                  dateOfBirth: data.dateOfBirth,
+                  gender: data.gender,
+                  religion: data.religion ?? null,
+                  bloodGroup: data.bloodGroup ?? null,
+                  nationality: "Pakistani",
+                  address: data.address ?? null,
+                  currentClassId: classId,
+                  currentSectionId: sectionId,
+                  rollNumber: resolvedRoll,
+                  admissionDate: data.admissionDate ?? null,
+                  previousSchool: data.previousSchool ?? null,
+                  medicalNotes: data.medicalNotes ?? null,
+                  emergencyContact: data.emergencyContact ?? null,
+                })
+                .returning();
+              if (!studentRow) {
+                errors.push({ rowIndex, error: "Insert failed" });
+                continue;
+              }
+
+              const guardiansInput = [data.guardian1];
+              if (
+                data.guardian2?.firstName &&
+                data.guardian2.lastName &&
+                data.guardian2.phone
+              ) {
+                guardiansInput.push({
+                  firstName: data.guardian2.firstName,
+                  lastName: data.guardian2.lastName,
+                  relationship: data.guardian2.relationship ?? "guardian",
+                  phone: data.guardian2.phone,
+                  cnic: data.guardian2.cnic,
+                  email: data.guardian2.email,
+                });
+              }
+
+              for (const g of guardiansInput) {
+                let guardianId: string | null = null;
+                if (g.cnic) {
+                  const [existing] = await tx
+                    .select({ id: guardians.id })
+                    .from(guardians)
+                    .where(
+                      and(
+                        eq(guardians.institutionId, ctx.currentInstitution.id),
+                        eq(guardians.cnic, g.cnic),
+                      ),
+                    )
+                    .limit(1);
+                  if (existing) {
+                    guardianId = existing.id;
+                    siblingMatches += 1;
+                  }
+                }
+                if (!guardianId) {
+                  const [created] = await tx
+                    .insert(guardians)
+                    .values({
+                      institutionId: ctx.currentInstitution.id,
+                      cnic: g.cnic ?? null,
+                      firstName: g.firstName,
+                      lastName: g.lastName,
+                      relationship: g.relationship as
+                        | "father"
+                        | "mother"
+                        | "brother"
+                        | "sister"
+                        | "uncle"
+                        | "aunt"
+                        | "grandfather"
+                        | "grandmother"
+                        | "guardian"
+                        | "other",
+                      phonePrimary: g.phone,
+                      email: g.email ?? null,
+                      isPrimaryContact: false,
+                    })
+                    .returning();
+                  if (!created) {
+                    errors.push({
+                      rowIndex,
+                      error: "Could not create guardian",
+                    });
+                    continue;
+                  }
+                  guardianId = created.id;
+                }
+                await tx.insert(studentGuardians).values({
+                  studentId: studentRow.id,
+                  guardianId,
+                  relationshipToStudent: g.relationship as string,
+                  canPickup: true,
+                });
+              }
+
+              if (classId && sectionId) {
+                await tx.insert(studentClasses).values({
+                  studentId: studentRow.id,
+                  academicYearId: activeYearId,
+                  classId,
+                  sectionId,
+                  rollNumber: resolvedRoll,
+                  admissionStatusAtYear: "enrolled",
+                });
+              }
+
+              imported += 1;
+            } catch (e) {
+              errors.push({
+                rowIndex,
+                error: e instanceof Error ? e.message : "Insert failed",
+              });
+            }
+          }
+        });
+      }
+
+      return { imported, errors, siblingMatches };
+    }),
 });
+
+// Map a raw mapped row (string keys → string values) into the shape the
+// import Zod schema expects. The CSV-import wizard already mapped source
+// columns to our canonical field names, so we just split out guardian1 /
+// guardian2 here. Empty strings collapse to undefined so optionals
+// behave as "absent".
+function rowToShape(row: Record<string, string>) {
+  const v = (key: string) => {
+    const raw = row[key];
+    if (raw === undefined || raw === null) return undefined;
+    const s = String(raw).trim();
+    return s === "" ? undefined : s;
+  };
+  return {
+    firstName: v("firstName"),
+    lastName: v("lastName"),
+    dateOfBirth: v("dateOfBirth"),
+    gender: v("gender"),
+    bForm: v("bForm"),
+    religion: v("religion"),
+    bloodGroup: v("bloodGroup"),
+    address: v("address"),
+    className: v("className"),
+    sectionName: v("sectionName"),
+    rollNumber: v("rollNumber"),
+    admissionDate: v("admissionDate"),
+    previousSchool: v("previousSchool"),
+    medicalNotes: v("medicalNotes"),
+    emergencyContact: v("emergencyContact"),
+    guardian1: {
+      firstName: v("guardian1FirstName"),
+      lastName: v("guardian1LastName"),
+      relationship: v("guardian1Relationship"),
+      phone: v("guardian1Phone"),
+      cnic: v("guardian1Cnic"),
+      email: v("guardian1Email"),
+    },
+    guardian2:
+      v("guardian2FirstName") || v("guardian2LastName") || v("guardian2Phone")
+        ? {
+            firstName: v("guardian2FirstName"),
+            lastName: v("guardian2LastName"),
+            relationship: v("guardian2Relationship"),
+            phone: v("guardian2Phone"),
+          }
+        : undefined,
+  };
+}
