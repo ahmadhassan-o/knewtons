@@ -901,6 +901,348 @@ export const marksRouter = router({
       return filtered;
     }),
 
+  // Analytics endpoint #1 — class-level summary. Hands the analytics
+  // tab numbers it needs without leaking individual marks.
+  classPerformanceSummary: tenantProcedure
+    .input(z.object({ examId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const rows = await ctx.db
+        .select({
+          result: examResults,
+          student: {
+            id: students.id,
+            firstName: students.firstName,
+            lastName: students.lastName,
+            rollNumber: students.rollNumber,
+          },
+          class: classes,
+        })
+        .from(examResults)
+        .innerJoin(students, eq(students.id, examResults.studentId))
+        .innerJoin(classes, eq(classes.id, examResults.classId))
+        .where(eq(examResults.examId, input.examId));
+
+      const byClass = new Map<
+        string,
+        {
+          classId: string;
+          className: string;
+          rows: typeof rows;
+        }
+      >();
+      for (const r of rows) {
+        const cur = byClass.get(r.class.id) ?? {
+          classId: r.class.id,
+          className: r.class.name,
+          rows: [],
+        };
+        cur.rows.push(r);
+        byClass.set(r.class.id, cur);
+      }
+
+      return Array.from(byClass.values()).map((g) => {
+        const pcts = g.rows.map((r) => Number(r.result.percentage));
+        const sorted = [...g.rows].sort(
+          (a, b) =>
+            Number(b.result.percentage) - Number(a.result.percentage),
+        );
+        const passCount = g.rows.filter(
+          (r) => r.result.resultStatus === "pass",
+        ).length;
+        const failCount = g.rows.filter(
+          (r) => r.result.resultStatus === "fail",
+        ).length;
+        const compartmentCount = g.rows.filter(
+          (r) => r.result.resultStatus === "compartment",
+        ).length;
+        const absentCount = g.rows.filter(
+          (r) => r.result.resultStatus === "absent",
+        ).length;
+        const avg =
+          pcts.length > 0
+            ? Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 100) /
+              100
+            : 0;
+        const max = pcts.length > 0 ? Math.max(...pcts) : 0;
+        const min = pcts.length > 0 ? Math.min(...pcts) : 0;
+        const median =
+          pcts.length > 0
+            ? (() => {
+                const s = [...pcts].sort((a, b) => a - b);
+                const m = Math.floor(s.length / 2);
+                return s.length % 2 === 0
+                  ? Math.round(((s[m - 1] + s[m]) / 2) * 100) / 100
+                  : s[m];
+              })()
+            : 0;
+        return {
+          classId: g.classId,
+          className: g.className,
+          totalAppeared: g.rows.length,
+          passCount,
+          failCount,
+          compartmentCount,
+          absentCount,
+          averagePercentage: avg,
+          highestPercentage: max,
+          lowestPercentage: min,
+          medianPercentage: median,
+          top3: sorted.slice(0, 3).map((r) => ({
+            studentId: r.student.id,
+            firstName: r.student.firstName,
+            lastName: r.student.lastName,
+            percentage: Number(r.result.percentage),
+          })),
+          bottom3: [...sorted]
+            .reverse()
+            .slice(0, 3)
+            .map((r) => ({
+              studentId: r.student.id,
+              firstName: r.student.firstName,
+              lastName: r.student.lastName,
+              percentage: Number(r.result.percentage),
+            })),
+        };
+      });
+    }),
+
+  // Analytics #2 — pass / fail per subject. Useful for spotting weak
+  // subjects across the cohort.
+  subjectPerformance: tenantProcedure
+    .input(z.object({ examId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const rows = await ctx.db
+        .select({
+          examSubject: examSubjects,
+          subject: subjects,
+        })
+        .from(examSubjects)
+        .innerJoin(subjects, eq(subjects.id, examSubjects.subjectId))
+        .where(eq(examSubjects.examId, input.examId));
+      if (rows.length === 0) return [];
+
+      const examSubjectIds = rows.map((r) => r.examSubject.id);
+      const markRows = await ctx.db
+        .select()
+        .from(studentMarks)
+        .where(inArray(studentMarks.examSubjectId, examSubjectIds));
+
+      // Aggregate by subject (collapse across classes for the
+      // institution-wide view).
+      const bySubject = new Map<
+        string,
+        {
+          subjectName: string;
+          subjectCode: string;
+          examSubjectIds: Set<string>;
+          maxMarks: number;
+          passingMarks: number;
+        }
+      >();
+      for (const r of rows) {
+        const cur =
+          bySubject.get(r.subject.id) ?? {
+            subjectName: r.subject.name,
+            subjectCode: r.subject.code,
+            examSubjectIds: new Set<string>(),
+            maxMarks: r.examSubject.maxMarks,
+            passingMarks: r.examSubject.passingMarks,
+          };
+        cur.examSubjectIds.add(r.examSubject.id);
+        bySubject.set(r.subject.id, cur);
+      }
+
+      return Array.from(bySubject.entries()).map(([subjectId, info]) => {
+        const subjectMarks = markRows.filter((m) =>
+          info.examSubjectIds.has(m.examSubjectId),
+        );
+        const total = subjectMarks.length;
+        const present = subjectMarks.filter(
+          (m) =>
+            !m.isAbsent &&
+            m.marksObtained !== null &&
+            m.marksObtained !== undefined,
+        );
+        const passCount = present.filter(
+          (m) => Number(m.marksObtained) >= info.passingMarks,
+        ).length;
+        const failCount = present.length - passCount;
+        const avg =
+          present.length > 0
+            ? Math.round(
+                (present.reduce((a, m) => a + Number(m.marksObtained ?? 0), 0) /
+                  present.length) *
+                  100,
+              ) / 100
+            : 0;
+        const passPct =
+          present.length > 0
+            ? Math.round((passCount / present.length) * 1000) / 10
+            : 0;
+        return {
+          subjectId,
+          subjectName: info.subjectName,
+          subjectCode: info.subjectCode,
+          totalStudents: total,
+          presentCount: present.length,
+          passCount,
+          failCount,
+          passPercentage: passPct,
+          averageMarks: avg,
+        };
+      });
+    }),
+
+  // Analytics #3 — letter-grade distribution across the exam.
+  gradeDistribution: tenantProcedure
+    .input(z.object({ examId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const rows = await ctx.db
+        .select({ letterGrade: examResults.letterGrade })
+        .from(examResults)
+        .where(eq(examResults.examId, input.examId));
+
+      const counts = new Map<string, number>();
+      for (const r of rows) {
+        const key = r.letterGrade ?? "—";
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      const total = rows.length;
+      return Array.from(counts.entries()).map(([grade, count]) => ({
+        grade,
+        count,
+        percentage:
+          total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
+      }));
+    }),
+
+  // Analytics #4 — at-risk students (>2 subjects failed OR overall < 50%).
+  atRiskExamStudents: tenantProcedure
+    .input(z.object({ examId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const rows = await ctx.db
+        .select({
+          result: examResults,
+          student: {
+            id: students.id,
+            firstName: students.firstName,
+            lastName: students.lastName,
+            classId: students.currentClassId,
+            sectionId: students.currentSectionId,
+          },
+        })
+        .from(examResults)
+        .innerJoin(students, eq(students.id, examResults.studentId))
+        .where(eq(examResults.examId, input.examId));
+
+      const filtered = rows.filter(
+        (r) =>
+          r.result.subjectsFailed > 2 || Number(r.result.percentage) < 50,
+      );
+      if (filtered.length === 0) return [];
+
+      const sectionIds = Array.from(
+        new Set(
+          filtered
+            .map((r) => r.student.sectionId)
+            .filter(Boolean) as string[],
+        ),
+      );
+      const classIds = Array.from(
+        new Set(
+          filtered
+            .map((r) => r.student.classId)
+            .filter(Boolean) as string[],
+        ),
+      );
+      const sectionRows = sectionIds.length
+        ? await ctx.db
+            .select()
+            .from(sections)
+            .where(inArray(sections.id, sectionIds))
+        : [];
+      const classRows = classIds.length
+        ? await ctx.db
+            .select()
+            .from(classes)
+            .where(inArray(classes.id, classIds))
+        : [];
+      const sectionMap = new Map(sectionRows.map((s) => [s.id, s.name]));
+      const classMap = new Map(classRows.map((c) => [c.id, c.name]));
+
+      // Primary guardian phone for the "Notify guardian" button.
+      const studentIds = filtered.map((r) => r.student.id);
+      const guardianLinks = studentIds.length
+        ? await ctx.db
+            .select({
+              link: studentGuardians,
+              guardian: guardians,
+            })
+            .from(studentGuardians)
+            .innerJoin(guardians, eq(guardians.id, studentGuardians.guardianId))
+            .where(inArray(studentGuardians.studentId, studentIds))
+        : [];
+      const guardianByStudent = new Map<string, string>();
+      for (const g of guardianLinks) {
+        const cur = guardianByStudent.get(g.link.studentId);
+        if (!cur || g.guardian.isPrimaryContact) {
+          guardianByStudent.set(g.link.studentId, g.guardian.phonePrimary);
+        }
+      }
+
+      return filtered
+        .sort(
+          (a, b) =>
+            Number(a.result.percentage) - Number(b.result.percentage),
+        )
+        .map((r) => ({
+          studentId: r.student.id,
+          firstName: r.student.firstName,
+          lastName: r.student.lastName,
+          className: r.student.classId
+            ? classMap.get(r.student.classId) ?? null
+            : null,
+          sectionName: r.student.sectionId
+            ? sectionMap.get(r.student.sectionId) ?? null
+            : null,
+          subjectsFailed: r.result.subjectsFailed,
+          percentage: Number(r.result.percentage),
+          guardianPhone: guardianByStudent.get(r.student.id) ?? null,
+        }));
+    }),
+
   getSectionResults: tenantProcedure
     .input(
       z.object({
