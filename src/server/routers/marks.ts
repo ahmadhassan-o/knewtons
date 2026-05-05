@@ -6,8 +6,9 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
+import { institutions } from "@/db/schema/institutions";
 import { classes, sections } from "@/db/schema/classes";
-import { students } from "@/db/schema/people";
+import { students, guardians, studentGuardians } from "@/db/schema/people";
 import {
   exams,
   examSubjects,
@@ -486,6 +487,418 @@ export const marksRouter = router({
           asc(students.rollNumber),
         );
       return rows;
+    }),
+
+  // Result-card data for a single student. Bundles the institution
+// header (logo, name, address) so the print page is one query away
+// from rendering.
+  getResultCard: tenantProcedure
+    .input(
+      z.object({
+        examId: z.string().min(1),
+        studentId: z.string().min(1),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const [student] = await ctx.db
+        .select()
+        .from(students)
+        .where(eq(students.id, input.studentId))
+        .limit(1);
+      if (!student || !student.currentClassId)
+        throw new TRPCError({ code: "NOT_FOUND" });
+
+      const [klass] = await ctx.db
+        .select()
+        .from(classes)
+        .where(eq(classes.id, student.currentClassId))
+        .limit(1);
+      const [section] = student.currentSectionId
+        ? await ctx.db
+            .select()
+            .from(sections)
+            .where(eq(sections.id, student.currentSectionId))
+            .limit(1)
+        : [null];
+
+      const [institution] = await ctx.db
+        .select({
+          id: institutions.id,
+          name: institutions.name,
+          logoUrl: institutions.logoUrl,
+          city: institutions.city,
+          contactPhone: institutions.contactPhone,
+          contactEmail: institutions.contactEmail,
+        })
+        .from(institutions)
+        .where(eq(institutions.id, ctx.currentInstitution.id))
+        .limit(1);
+      const [branchRow] = await ctx.db
+        .select({
+          id: branches.id,
+          name: branches.name,
+          address: branches.address,
+          phone: branches.phone,
+        })
+        .from(branches)
+        .where(eq(branches.id, found.exam.branchId))
+        .limit(1);
+
+      // Primary guardian: prefer the student_guardians row marked as
+      // primary contact; fall back to the first guardian found.
+      const guardianRows = await ctx.db
+        .select({
+          guardian: guardians,
+          link: studentGuardians,
+        })
+        .from(studentGuardians)
+        .innerJoin(
+          guardians,
+          eq(guardians.id, studentGuardians.guardianId),
+        )
+        .where(eq(studentGuardians.studentId, input.studentId));
+      const primary =
+        guardianRows.find((r) => r.guardian.isPrimaryContact) ??
+        guardianRows.find(
+          (r) => r.guardian.relationship === "father",
+        ) ??
+        guardianRows[0];
+
+      const examSubjectRows = await ctx.db
+        .select({
+          examSubject: examSubjects,
+          subject: subjects,
+        })
+        .from(examSubjects)
+        .innerJoin(subjects, eq(subjects.id, examSubjects.subjectId))
+        .where(
+          and(
+            eq(examSubjects.examId, input.examId),
+            eq(examSubjects.classId, student.currentClassId),
+          ),
+        )
+        .orderBy(asc(examSubjects.displayOrder), asc(subjects.name));
+
+      const examSubjectIds = examSubjectRows.map((r) => r.examSubject.id);
+      const markRows = examSubjectIds.length
+        ? await ctx.db
+            .select()
+            .from(studentMarks)
+            .where(
+              and(
+                eq(studentMarks.studentId, input.studentId),
+                inArray(
+                  studentMarks.examSubjectId,
+                  examSubjectIds,
+                ),
+              ),
+            )
+        : [];
+      const markBySubject = new Map(
+        markRows.map((m) => [m.examSubjectId, m]),
+      );
+
+      const [resultRow] = await ctx.db
+        .select()
+        .from(examResults)
+        .where(
+          and(
+            eq(examResults.examId, input.examId),
+            eq(examResults.studentId, input.studentId),
+          ),
+        )
+        .limit(1);
+
+      return {
+        institution: institution ?? null,
+        branch: branchRow ?? null,
+        exam: found.exam,
+        student,
+        class: klass ?? null,
+        section: section ?? null,
+        guardian: primary
+          ? {
+              firstName: primary.guardian.firstName,
+              lastName: primary.guardian.lastName,
+              relationship: primary.guardian.relationship,
+              phone: primary.guardian.phonePrimary,
+            }
+          : null,
+        subjects: examSubjectRows.map((es) => ({
+          examSubject: es.examSubject,
+          subject: es.subject,
+          mark: markBySubject.get(es.examSubject.id) ?? null,
+        })),
+        result: resultRow ?? null,
+      };
+    }),
+
+  // Batch fetch of result cards for many students at once. Drives the
+  // bulk-print page so the browser doesn't have to fan out N separate
+  // queries (and hit query-batching limits) to render the print job.
+  getResultCardsBatch: tenantProcedure
+    .input(
+      z.object({
+        examId: z.string().min(1),
+        studentIds: z.array(z.string().min(1)).min(1).max(500),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const [institution] = await ctx.db
+        .select({
+          id: institutions.id,
+          name: institutions.name,
+          logoUrl: institutions.logoUrl,
+          city: institutions.city,
+          contactPhone: institutions.contactPhone,
+          contactEmail: institutions.contactEmail,
+        })
+        .from(institutions)
+        .where(eq(institutions.id, ctx.currentInstitution.id))
+        .limit(1);
+      const [branchRow] = await ctx.db
+        .select({
+          id: branches.id,
+          name: branches.name,
+          address: branches.address,
+          phone: branches.phone,
+        })
+        .from(branches)
+        .where(eq(branches.id, found.exam.branchId))
+        .limit(1);
+
+      const studentRows = await ctx.db
+        .select()
+        .from(students)
+        .where(inArray(students.id, input.studentIds));
+
+      const classIds = Array.from(
+        new Set(
+          studentRows
+            .map((s) => s.currentClassId)
+            .filter(Boolean) as string[],
+        ),
+      );
+      const sectionIds = Array.from(
+        new Set(
+          studentRows
+            .map((s) => s.currentSectionId)
+            .filter(Boolean) as string[],
+        ),
+      );
+      const classRows = classIds.length
+        ? await ctx.db
+            .select()
+            .from(classes)
+            .where(inArray(classes.id, classIds))
+        : [];
+      const sectionRows = sectionIds.length
+        ? await ctx.db
+            .select()
+            .from(sections)
+            .where(inArray(sections.id, sectionIds))
+        : [];
+      const classMap = new Map(classRows.map((c) => [c.id, c]));
+      const sectionMap = new Map(sectionRows.map((s) => [s.id, s]));
+
+      const examSubjectRows = classIds.length
+        ? await ctx.db
+            .select({
+              examSubject: examSubjects,
+              subject: subjects,
+            })
+            .from(examSubjects)
+            .innerJoin(subjects, eq(subjects.id, examSubjects.subjectId))
+            .where(
+              and(
+                eq(examSubjects.examId, input.examId),
+                inArray(examSubjects.classId, classIds),
+              ),
+            )
+            .orderBy(asc(examSubjects.displayOrder), asc(subjects.name))
+        : [];
+
+      const examSubjectsByClass = new Map<string, typeof examSubjectRows>();
+      for (const r of examSubjectRows) {
+        const list = examSubjectsByClass.get(r.examSubject.classId) ?? [];
+        list.push(r);
+        examSubjectsByClass.set(r.examSubject.classId, list);
+      }
+
+      const allExamSubjectIds = examSubjectRows.map((r) => r.examSubject.id);
+      const markRows = allExamSubjectIds.length
+        ? await ctx.db
+            .select()
+            .from(studentMarks)
+            .where(
+              and(
+                inArray(studentMarks.examSubjectId, allExamSubjectIds),
+                inArray(studentMarks.studentId, input.studentIds),
+              ),
+            )
+        : [];
+      const marksByStudent = new Map<
+        string,
+        Map<string, (typeof markRows)[number]>
+      >();
+      for (const m of markRows) {
+        const cur = marksByStudent.get(m.studentId) ?? new Map();
+        cur.set(m.examSubjectId, m);
+        marksByStudent.set(m.studentId, cur);
+      }
+
+      const resultRows = await ctx.db
+        .select()
+        .from(examResults)
+        .where(
+          and(
+            eq(examResults.examId, input.examId),
+            inArray(examResults.studentId, input.studentIds),
+          ),
+        );
+      const resultsByStudent = new Map(
+        resultRows.map((r) => [r.studentId, r]),
+      );
+
+      // Primary guardian per student.
+      const guardianLinks = await ctx.db
+        .select({
+          link: studentGuardians,
+          guardian: guardians,
+        })
+        .from(studentGuardians)
+        .innerJoin(guardians, eq(guardians.id, studentGuardians.guardianId))
+        .where(inArray(studentGuardians.studentId, input.studentIds));
+      const guardianByStudent = new Map<
+        string,
+        (typeof guardianLinks)[number]["guardian"]
+      >();
+      for (const r of guardianLinks) {
+        const cur = guardianByStudent.get(r.link.studentId);
+        if (!cur || r.guardian.isPrimaryContact) {
+          guardianByStudent.set(r.link.studentId, r.guardian);
+        }
+      }
+
+      // Maintain caller-supplied ordering so "top N" looks right on
+      // the bulk page.
+      const ordered = input.studentIds
+        .map((id) => studentRows.find((s) => s.id === id))
+        .filter((s): s is NonNullable<typeof s> => !!s);
+
+      return ordered.map((student) => {
+        const klass = student.currentClassId
+          ? classMap.get(student.currentClassId) ?? null
+          : null;
+        const section = student.currentSectionId
+          ? sectionMap.get(student.currentSectionId) ?? null
+          : null;
+        const guardian = guardianByStudent.get(student.id) ?? null;
+        const subjectsForClass = student.currentClassId
+          ? examSubjectsByClass.get(student.currentClassId) ?? []
+          : [];
+        const studentMarkMap = marksByStudent.get(student.id) ?? new Map();
+        return {
+          institution: institution ?? null,
+          branch: branchRow ?? null,
+          exam: found.exam,
+          student,
+          class: klass,
+          section,
+          guardian: guardian
+            ? {
+                firstName: guardian.firstName,
+                lastName: guardian.lastName,
+                relationship: guardian.relationship,
+                phone: guardian.phonePrimary,
+              }
+            : null,
+          subjects: subjectsForClass.map((es) => ({
+            examSubject: es.examSubject,
+            subject: es.subject,
+            mark: studentMarkMap.get(es.examSubject.id) ?? null,
+          })),
+          result: resultsByStudent.get(student.id) ?? null,
+        };
+      });
+    }),
+
+  // Returns the list of student IDs (and lightweight headers) that
+  // match a class+section+filter combo. The bulk print page then
+  // renders one getResultCard per id; smaller, predictable payloads
+  // beat one giant procedure.
+  listResultCardCandidates: tenantProcedure
+    .input(
+      z.object({
+        examId: z.string().min(1),
+        classId: z.string().min(1).optional(),
+        sectionId: z.string().min(1).optional(),
+        onlyFailed: z.boolean().default(false),
+        topN: z.number().int().min(1).max(500).optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const conds = [eq(examResults.examId, input.examId)];
+      if (input.classId) conds.push(eq(examResults.classId, input.classId));
+
+      const rows = await ctx.db
+        .select({
+          result: examResults,
+          student: {
+            id: students.id,
+            firstName: students.firstName,
+            lastName: students.lastName,
+            rollNumber: students.rollNumber,
+            grNumber: students.grNumber,
+            sectionId: students.currentSectionId,
+          },
+        })
+        .from(examResults)
+        .innerJoin(students, eq(students.id, examResults.studentId))
+        .where(and(...conds))
+        .orderBy(asc(examResults.positionInClass));
+
+      let filtered = rows;
+      if (input.sectionId) {
+        filtered = filtered.filter(
+          (r) => r.student.sectionId === input.sectionId,
+        );
+      }
+      if (input.onlyFailed) {
+        filtered = filtered.filter(
+          (r) =>
+            r.result.resultStatus === "fail" ||
+            r.result.resultStatus === "compartment",
+        );
+      }
+      if (input.topN) {
+        filtered = filtered.slice(0, input.topN);
+      }
+      return filtered;
     }),
 
   getSectionResults: tenantProcedure
