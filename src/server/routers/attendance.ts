@@ -28,8 +28,10 @@ import { users } from "@/db/schema/auth";
 import {
   attendanceSessions,
   attendanceRecords,
+  attendanceDevices,
   attendanceStatusEnum,
 } from "@/db/schema/attendance";
+import { hashApiKey, generateApiKey } from "@/lib/api-key";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
 
@@ -1593,6 +1595,173 @@ export const attendanceRouter = router({
           percentage,
         };
       });
+    }),
+  // Devices — biometric / RFID / QR scanners that post to the public
+  // /api/attendance/scan endpoint. Permission: manage_branches (this is
+  // a branch-settings-level surface).
+  listDevices: tenantProcedure
+    .input(z.object({ branchId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      await ensureBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      const rows = await ctx.db
+        .select({
+          id: attendanceDevices.id,
+          branchId: attendanceDevices.branchId,
+          name: attendanceDevices.name,
+          deviceType: attendanceDevices.deviceType,
+          deviceIdentifier: attendanceDevices.deviceIdentifier,
+          isActive: attendanceDevices.isActive,
+          lastSyncedAt: attendanceDevices.lastSyncedAt,
+          createdAt: attendanceDevices.createdAt,
+        })
+        .from(attendanceDevices)
+        .where(eq(attendanceDevices.branchId, input.branchId))
+        .orderBy(asc(attendanceDevices.name));
+      return rows;
+    }),
+
+  createDevice: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        name: z.string().trim().min(1).max(80),
+        deviceType: z.enum(["biometric", "rfid", "qr_scanner"]),
+        deviceIdentifier: z.string().trim().max(120).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      await ensureBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+
+      const plainKey = generateApiKey();
+      const hashed = hashApiKey(plainKey);
+
+      const [created] = await ctx.db
+        .insert(attendanceDevices)
+        .values({
+          branchId: input.branchId,
+          name: input.name,
+          deviceType: input.deviceType,
+          deviceIdentifier: input.deviceIdentifier ?? null,
+          apiKey: hashed,
+        })
+        .returning();
+      if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      await logAction({
+        ctx,
+        action: "attendance.device_added",
+        entityType: "attendance_device",
+        entityId: created.id,
+        entityLabel: created.name,
+        branchId: input.branchId,
+        details: { deviceType: input.deviceType },
+      });
+
+      // Return the plain key exactly once — UI will warn the operator
+      // to copy it now.
+      return { device: created, apiKey: plainKey };
+    }),
+
+  updateDevice: tenantProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().trim().min(1).max(80).optional(),
+        deviceIdentifier: z.string().trim().max(120).nullable().optional(),
+        isActive: z.boolean().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      const [device] = await ctx.db
+        .select({
+          device: attendanceDevices,
+          branch: branches,
+        })
+        .from(attendanceDevices)
+        .innerJoin(branches, eq(branches.id, attendanceDevices.branchId))
+        .where(
+          and(
+            eq(attendanceDevices.id, input.id),
+            eq(branches.institutionId, ctx.currentInstitution.id),
+          ),
+        )
+        .limit(1);
+      if (!device) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const [updated] = await ctx.db
+        .update(attendanceDevices)
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.deviceIdentifier !== undefined
+            ? { deviceIdentifier: input.deviceIdentifier }
+            : {}),
+          ...(input.isActive !== undefined
+            ? { isActive: input.isActive }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(attendanceDevices.id, input.id))
+        .returning();
+      return updated;
+    }),
+
+  regenerateDeviceApiKey: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      const [device] = await ctx.db
+        .select({ device: attendanceDevices, branch: branches })
+        .from(attendanceDevices)
+        .innerJoin(branches, eq(branches.id, attendanceDevices.branchId))
+        .where(
+          and(
+            eq(attendanceDevices.id, input.id),
+            eq(branches.institutionId, ctx.currentInstitution.id),
+          ),
+        )
+        .limit(1);
+      if (!device) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const plain = generateApiKey();
+      const hashed = hashApiKey(plain);
+      await ctx.db
+        .update(attendanceDevices)
+        .set({ apiKey: hashed, updatedAt: new Date() })
+        .where(eq(attendanceDevices.id, input.id));
+      return { apiKey: plain };
+    }),
+
+  deleteDevice: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      const [device] = await ctx.db
+        .select({ device: attendanceDevices, branch: branches })
+        .from(attendanceDevices)
+        .innerJoin(branches, eq(branches.id, attendanceDevices.branchId))
+        .where(
+          and(
+            eq(attendanceDevices.id, input.id),
+            eq(branches.institutionId, ctx.currentInstitution.id),
+          ),
+        )
+        .limit(1);
+      if (!device) throw new TRPCError({ code: "NOT_FOUND" });
+      await ctx.db
+        .delete(attendanceDevices)
+        .where(eq(attendanceDevices.id, input.id));
+      return { ok: true };
     }),
 });
 
