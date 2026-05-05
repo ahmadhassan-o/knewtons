@@ -19,6 +19,7 @@ import {
   CreditCard,
   Settings,
   HelpCircle,
+  BarChart3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -38,6 +39,12 @@ type NavItem = {
 
 const PRIMARY_NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: Home },
+  {
+    href: "/dashboard/compare",
+    label: "Compare",
+    icon: BarChart3,
+    permission: "manage_branches",
+  },
   { href: "/branches", label: "Branches", icon: GitBranch, permission: "manage_branches" },
   { href: "/settings/team", label: "Team", icon: Users, permission: "manage_team" },
   {
@@ -54,6 +61,8 @@ const SECONDARY_NAV: NavItem[] = [
 ];
 
 function isActive(pathname: string, href: string): boolean {
+  // /dashboard should only light up on the exact path, otherwise
+  // /dashboard/compare would activate both items.
   if (href === "/dashboard") return pathname === "/dashboard";
   // /settings should not light up when the user is deep in a sub-page that
   // also matches another nav item (e.g. /settings/team — Team should win).
