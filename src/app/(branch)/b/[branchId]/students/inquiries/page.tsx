@@ -1,10 +1,11 @@
-// Inquiries tab — admission funnel kanban + table. Server vets
-// view_students; the client component owns view state and dialogs.
+// Students — Inquiries tab. Sibling route to the Active students list.
+// Server vets view_students; the client component owns kanban / table
+// state and dialogs.
 import { db } from "@/db";
 import { gateBranchAccess } from "@/lib/branch-gate";
 import { getPeopleTabCounts } from "@/lib/people-counts";
 import { hasPermission } from "@/lib/permissions";
-import { PeopleHeader } from "@/components/branch/people/people-header";
+import { StudentsTabHeader } from "@/components/branch/people/students-tab-header";
 import { InquiryList } from "@/components/branch/people/inquiry-list";
 
 export default async function BranchInquiriesPage({
@@ -22,11 +23,10 @@ export default async function BranchInquiriesPage({
 
   return (
     <div>
-      <PeopleHeader
+      <StudentsTabHeader
         branchId={branchId}
         active="inquiries"
         studentsCount={counts.students}
-        staffCount={counts.staff}
         inquiriesCount={counts.inquiries}
       />
       <InquiryList

@@ -163,7 +163,7 @@ export function StaffProfile({
           They may have been transferred or removed.
         </p>
         <Button asChild variant="ghost" className="mt-3">
-          <Link href={`/b/${branchId}/people/staff`}>
+          <Link href={`/b/${branchId}/staff`}>
             <ArrowLeft className="size-4" /> Back to staff
           </Link>
         </Button>
@@ -198,7 +198,7 @@ export function StaffProfile({
     <div>
       <div className="mb-3">
         <Link
-          href={`/b/${branchId}/people/staff`}
+          href={`/b/${branchId}/staff`}
           className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary-700"
         >
           <ArrowLeft className="size-3.5" />

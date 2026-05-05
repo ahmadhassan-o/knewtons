@@ -71,7 +71,7 @@ export function StudentTransferDialog({
       onOpenChange(false);
       // Bounce back to the current branch's student list — the student
       // is gone from this branch's view.
-      router.push(`/b/${currentBranchId}/people/students`);
+      router.push(`/b/${currentBranchId}/students`);
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Transfer failed");

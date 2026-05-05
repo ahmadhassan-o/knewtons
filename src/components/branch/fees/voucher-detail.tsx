@@ -309,7 +309,7 @@ export function VoucherDetail({
                 label="Name"
                 value={
                   <Link
-                    href={`/b/${branchId}/people/students/${student.id}`}
+                    href={`/b/${branchId}/students/${student.id}`}
                     className="font-medium text-foreground hover:text-primary-700 hover:underline"
                   >
                     {student.firstName} {student.lastName}

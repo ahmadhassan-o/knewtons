@@ -1,39 +1,36 @@
-// Top-of-page chrome shared by /people/{students,staff,inquiries}. Title +
-// subtitle + tab nav with count badges. The active underline slides via
-// Framer's layoutId trick — same pattern the settings tabs use, scoped
-// to "active-people-tab" so the two indicators don't collide.
+// Tab header for /b/<branchId>/students. Two tabs: Active (the student
+// list) and Inquiries (the admissions kanban / table). Same visual
+// language as the prior PeopleHeader so the tab nav feels consistent
+// across the branch shell.
 "use client";
 import * as React from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-export type PeopleTabId = "students" | "staff" | "inquiries";
+export type StudentsTabId = "active" | "inquiries";
 
 type Tab = {
-  id: PeopleTabId;
+  id: StudentsTabId;
   href: string;
   label: string;
   count: number | null;
 };
 
-export function PeopleHeader({
+export function StudentsTabHeader({
   branchId,
   active,
   studentsCount,
-  staffCount,
   inquiriesCount,
 }: {
   branchId: string;
-  active: PeopleTabId;
+  active: StudentsTabId;
   studentsCount: number | null;
-  staffCount: number | null;
   inquiriesCount: number | null;
 }) {
-  const base = `/b/${branchId}/people`;
+  const base = `/b/${branchId}/students`;
   const tabs: Tab[] = [
-    { id: "students", href: `${base}/students`, label: "Students", count: studentsCount },
-    { id: "staff", href: `${base}/staff`, label: "Staff", count: staffCount },
+    { id: "active", href: base, label: "Active students", count: studentsCount },
     {
       id: "inquiries",
       href: `${base}/inquiries`,
@@ -45,14 +42,16 @@ export function PeopleHeader({
   return (
     <header className="mb-6">
       <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-        People
+        Students
       </h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Manage students, parents, and staff.
+        {studentsCount != null
+          ? `${studentsCount} enrolled student${studentsCount === 1 ? "" : "s"}`
+          : "Manage students and admission inquiries."}
       </p>
       <nav
         role="tablist"
-        aria-label="People sections"
+        aria-label="Students sections"
         className="-mx-1 mt-5 flex items-end gap-1 overflow-x-auto border-b border-border-soft px-1"
       >
         {tabs.map((t) => {
@@ -85,7 +84,7 @@ export function PeopleHeader({
               )}
               {isActive && (
                 <motion.span
-                  layoutId="active-people-tab"
+                  layoutId="active-students-tab"
                   aria-hidden
                   className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary-700"
                   transition={{ type: "spring", stiffness: 380, damping: 32 }}

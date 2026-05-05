@@ -10,6 +10,7 @@ import { motion } from "framer-motion";
 import {
   Home,
   Users,
+  Briefcase,
   Receipt,
   CalendarCheck,
   GraduationCap,
@@ -35,7 +36,18 @@ type NavItem = {
 
 const PRIMARY_NAV: NavItem[] = [
   { segment: "/dashboard", label: "Dashboard", icon: Home },
-  { segment: "/people", label: "Students", icon: Users, permission: "view_students" },
+  {
+    segment: "/students",
+    label: "Students",
+    icon: Users,
+    permission: "view_students",
+  },
+  {
+    segment: "/staff",
+    label: "Staff",
+    icon: Briefcase,
+    permission: "view_students",
+  },
   { segment: "/fees", label: "Fees", icon: Receipt, permission: "view_fees" },
   {
     segment: "/attendance",

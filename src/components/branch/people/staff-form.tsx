@@ -174,7 +174,7 @@ export function StaffForm({ branchId }: { branchId: string }) {
           staffId: result.staff.id,
         });
       } else {
-        router.push(`/b/${branchId}/people/staff/${result.staff.id}`);
+        router.push(`/b/${branchId}/staff/${result.staff.id}`);
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not add staff");
@@ -196,7 +196,7 @@ export function StaffForm({ branchId }: { branchId: string }) {
     if (!tempPasswordModal) return;
     const { staffId } = tempPasswordModal;
     setTempPasswordModal(null);
-    router.push(`/b/${branchId}/people/staff/${staffId}`);
+    router.push(`/b/${branchId}/staff/${staffId}`);
   }
 
   const submitting = form.formState.isSubmitting || create.isPending;
@@ -510,7 +510,7 @@ export function StaffForm({ branchId }: { branchId: string }) {
           <Button
             type="button"
             variant="ghost"
-            onClick={() => router.push(`/b/${branchId}/people/staff`)}
+            onClick={() => router.push(`/b/${branchId}/staff`)}
             disabled={submitting}
           >
             Cancel

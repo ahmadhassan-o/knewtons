@@ -23,7 +23,7 @@ export default async function BranchStaffNewPage({
           </p>
         </div>
         <Link
-          href={`/b/${branchId}/people/staff`}
+          href={`/b/${branchId}/staff`}
           className="text-sm font-medium text-primary-700 hover:text-primary-800"
         >
           Cancel

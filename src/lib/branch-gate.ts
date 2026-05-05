@@ -1,4 +1,5 @@
-// Server-only helper used by every /b/<branchId>/people/* page. Resolves
+// Server-only helper used by /b/<branchId>/* pages (students, staff,
+// fees, attendance, etc) to gate access. Resolves
 // the session, the branch + institution, and the user's effective role
 // in this branch — and bails out (redirect) when any check fails. The
 // branch shell layout already vetted this once; we re-check at the page

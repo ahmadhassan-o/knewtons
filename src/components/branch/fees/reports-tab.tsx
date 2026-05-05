@@ -448,7 +448,7 @@ function OutstandingFees({
                                 className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-4 py-2 text-xs"
                               >
                                 <Link
-                                  href={`/b/${branchId}/people/students/${s.studentId}`}
+                                  href={`/b/${branchId}/students/${s.studentId}`}
                                   className="font-medium text-foreground hover:text-primary-700 hover:underline"
                                 >
                                   {s.firstName} {s.lastName}

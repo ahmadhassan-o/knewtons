@@ -1,11 +1,11 @@
-// Students tab — paginated list with filters. Server-vetted (view_students)
-// then handed off to a client component that owns URL-driven filter +
-// pagination state and bulk-select.
+// Students — Active tab. The Inquiries tab is a sibling route at
+// /b/<branchId>/students/inquiries; this page renders the unified tab
+// header and the existing student list. Server vets view_students.
 import { db } from "@/db";
 import { gateBranchAccess } from "@/lib/branch-gate";
 import { getPeopleTabCounts } from "@/lib/people-counts";
 import { hasPermission } from "@/lib/permissions";
-import { PeopleHeader } from "@/components/branch/people/people-header";
+import { StudentsTabHeader } from "@/components/branch/people/students-tab-header";
 import { StudentList } from "@/components/branch/people/student-list";
 
 export default async function BranchStudentsPage({
@@ -20,11 +20,10 @@ export default async function BranchStudentsPage({
 
   return (
     <div>
-      <PeopleHeader
+      <StudentsTabHeader
         branchId={branchId}
-        active="students"
+        active="active"
         studentsCount={counts.students}
-        staffCount={counts.staff}
         inquiriesCount={counts.inquiries}
       />
       <StudentList

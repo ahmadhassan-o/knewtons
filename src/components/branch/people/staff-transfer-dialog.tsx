@@ -68,7 +68,7 @@ export function StaffTransferDialog({
         `${staffName} transferred. They no longer appear on this branch.`,
       );
       onOpenChange(false);
-      router.push(`/b/${currentBranchId}/people/staff`);
+      router.push(`/b/${currentBranchId}/staff`);
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Transfer failed");

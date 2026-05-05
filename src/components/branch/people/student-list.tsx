@@ -253,14 +253,14 @@ export function StudentList({
         <div className="flex items-center gap-2">
           {canManage && (
             <Button asChild variant="ghost">
-              <Link href={`/b/${branchId}/people/students/import`}>
+              <Link href={`/b/${branchId}/students/import`}>
                 <Upload className="size-4" /> Import CSV
               </Link>
             </Button>
           )}
           {canManage && (
             <Button asChild variant="action">
-              <Link href={`/b/${branchId}/people/students/new`}>
+              <Link href={`/b/${branchId}/students/new`}>
                 <Plus className="size-4" /> Add student
               </Link>
             </Button>
@@ -395,7 +395,7 @@ export function StudentList({
                         </TableCell>
                         <TableCell>
                           <Link
-                            href={`/b/${branchId}/people/students/${s.id}`}
+                            href={`/b/${branchId}/students/${s.id}`}
                             className="font-medium text-foreground hover:text-primary-700 hover:underline"
                           >
                             {s.firstName} {s.lastName}
@@ -446,7 +446,7 @@ export function StudentList({
                 return (
                   <Link
                     key={s.id}
-                    href={`/b/${branchId}/people/students/${s.id}`}
+                    href={`/b/${branchId}/students/${s.id}`}
                     className={cn(
                       "flex items-center gap-3 rounded-xl border border-border-soft bg-card p-3 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-colors",
                       isSelected && "border-primary-300 bg-primary-50/40",
@@ -724,13 +724,13 @@ function RowActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">
         <DropdownMenuItem asChild>
-          <Link href={`/b/${branchId}/people/students/${studentId}`}>
+          <Link href={`/b/${branchId}/students/${studentId}`}>
             View profile
           </Link>
         </DropdownMenuItem>
         {canManage && (
           <DropdownMenuItem asChild>
-            <Link href={`/b/${branchId}/people/students/${studentId}?edit=1`}>
+            <Link href={`/b/${branchId}/students/${studentId}?edit=1`}>
               Edit
             </Link>
           </DropdownMenuItem>
@@ -782,12 +782,12 @@ function EmptyState({
       {canManage && (
         <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row">
           <Button asChild variant="action">
-            <Link href={`/b/${branchId}/people/students/new`}>
+            <Link href={`/b/${branchId}/students/new`}>
               <Plus className="size-4" /> Add student
             </Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href={`/b/${branchId}/people/students/import`}>
+            <Link href={`/b/${branchId}/students/import`}>
               <Upload className="size-4" /> Import CSV
             </Link>
           </Button>

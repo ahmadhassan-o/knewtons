@@ -474,7 +474,7 @@ export function StudentImportWizard({ branchId }: { branchId: string }) {
               </p>
               <div className="mt-5 flex items-center justify-center gap-2">
                 <Button asChild variant="action">
-                  <Link href={`/b/${branchId}/people/students`}>
+                  <Link href={`/b/${branchId}/students`}>
                     <Users className="size-4" /> Go to student list
                   </Link>
                 </Button>
@@ -511,7 +511,7 @@ export function StudentImportWizard({ branchId }: { branchId: string }) {
         Need to cancel?{" "}
         <button
           type="button"
-          onClick={() => router.push(`/b/${branchId}/people/students`)}
+          onClick={() => router.push(`/b/${branchId}/students`)}
           className="font-medium text-primary-700 hover:underline"
         >
           Back to student list

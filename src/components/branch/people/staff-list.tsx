@@ -180,7 +180,7 @@ export function StaffList({
         <div className="flex items-center gap-2">
           {canManage && (
             <Button asChild variant="action">
-              <Link href={`/b/${branchId}/people/staff/new`}>
+              <Link href={`/b/${branchId}/staff/new`}>
                 <Plus className="size-4" /> Add staff
               </Link>
             </Button>
@@ -279,7 +279,7 @@ export function StaffList({
                         </TableCell>
                         <TableCell>
                           <Link
-                            href={`/b/${branchId}/people/staff/${s.id}`}
+                            href={`/b/${branchId}/staff/${s.id}`}
                             className="font-medium text-foreground hover:text-primary-700 hover:underline"
                           >
                             {s.firstName} {s.lastName}
@@ -335,7 +335,7 @@ export function StaffList({
                 return (
                   <Link
                     key={s.id}
-                    href={`/b/${branchId}/people/staff/${s.id}`}
+                    href={`/b/${branchId}/staff/${s.id}`}
                     className="flex items-center gap-3 rounded-xl border border-border-soft bg-card p-3 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-colors"
                   >
                     <Avatar
@@ -510,13 +510,13 @@ function RowActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">
         <DropdownMenuItem asChild>
-          <Link href={`/b/${branchId}/people/staff/${staffId}`}>
+          <Link href={`/b/${branchId}/staff/${staffId}`}>
             View profile
           </Link>
         </DropdownMenuItem>
         {canManage && (
           <DropdownMenuItem asChild>
-            <Link href={`/b/${branchId}/people/staff/${staffId}?edit=1`}>
+            <Link href={`/b/${branchId}/staff/${staffId}?edit=1`}>
               Edit
             </Link>
           </DropdownMenuItem>
@@ -565,7 +565,7 @@ function EmptyState({
       {canManage && (
         <div className="mt-4">
           <Button asChild variant="action">
-            <Link href={`/b/${branchId}/people/staff/new`}>
+            <Link href={`/b/${branchId}/staff/new`}>
               <Plus className="size-4" /> Add staff
             </Link>
           </Button>

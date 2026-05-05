@@ -130,7 +130,7 @@ export function InquiryConvertDialog({
       });
       await onConverted?.();
       router.push(
-        `/b/${initial.branchId}/people/students/${res.student.id}`,
+        `/b/${initial.branchId}/students/${res.student.id}`,
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Conversion failed");

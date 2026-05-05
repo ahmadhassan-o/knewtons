@@ -8,7 +8,7 @@ import { UserPlus, Receipt, CalendarCheck, MessageSquare } from "lucide-react";
 export function BranchQuickActions({ branchId }: { branchId: string }) {
   const actions = [
     {
-      href: `/b/${branchId}/people/students/new`,
+      href: `/b/${branchId}/students/new`,
       label: "Add student",
       icon: UserPlus,
     },

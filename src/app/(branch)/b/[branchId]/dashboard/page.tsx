@@ -128,7 +128,7 @@ export default async function BranchDashboardPage({
       done: branchClassCount > 0,
       href: `/b/${branchId}/settings/classes`,
     },
-    { label: "Add students", done: false, href: `/b/${branchId}/people` },
+    { label: "Add students", done: false, href: `/b/${branchId}/students` },
     { label: "Set up fee structure", done: false, href: `/b/${branchId}/fees` },
     {
       label: "Configure attendance",

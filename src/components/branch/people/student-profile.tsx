@@ -178,7 +178,7 @@ export function StudentProfile({
           They may have been transferred to another branch or removed.
         </p>
         <Button asChild variant="ghost" className="mt-3">
-          <Link href={`/b/${branchId}/people/students`}>
+          <Link href={`/b/${branchId}/students`}>
             <ArrowLeft className="size-4" /> Back to students
           </Link>
         </Button>
@@ -222,7 +222,7 @@ export function StudentProfile({
       {/* Back link */}
       <div className="mb-3">
         <Link
-          href={`/b/${branchId}/people/students`}
+          href={`/b/${branchId}/students`}
           className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary-700"
         >
           <ArrowLeft className="size-3.5" />
@@ -594,7 +594,7 @@ function FamilyTab({
         row.class?.name && row.section?.name
           ? `${row.class.name} · ${row.section.name}`
           : null,
-      href: `/b/${row.student.branchId}/people/students/${row.student.id}`,
+      href: `/b/${row.student.branchId}/students/${row.student.id}`,
     })),
   };
 

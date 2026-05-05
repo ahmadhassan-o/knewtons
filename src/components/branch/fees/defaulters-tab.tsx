@@ -216,7 +216,7 @@ export function DefaultersTab({
                     <TableCell>
                       <div className="flex flex-col">
                         <Link
-                          href={`/b/${branchId}/people/students/${r.studentId}`}
+                          href={`/b/${branchId}/students/${r.studentId}`}
                           className="font-medium text-foreground hover:text-primary-700 hover:underline"
                         >
                           {r.firstName} {r.lastName}

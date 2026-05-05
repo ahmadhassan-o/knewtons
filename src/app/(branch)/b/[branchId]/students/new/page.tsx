@@ -1,10 +1,11 @@
-// CSV bulk-import wizard. Server vets manage_students; the wizard itself
-// is a client component owning the upload → map → preview → commit flow.
+// Admission form. Single page, multi-section. Server component vets the
+// permission (manage_students) and the branch belongs to the user's
+// institution; the form itself is a client component.
 import Link from "next/link";
 import { gateBranchAccess } from "@/lib/branch-gate";
-import { StudentImportWizard } from "@/components/branch/people/student-import-wizard";
+import { StudentAdmissionForm } from "@/components/branch/people/student-admission-form";
 
-export default async function BranchStudentImportPage({
+export default async function BranchStudentAdmissionPage({
   params,
 }: {
   params: Promise<{ branchId: string }>;
@@ -13,25 +14,24 @@ export default async function BranchStudentImportPage({
   await gateBranchAccess(branchId, "manage_students");
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-3xl">
       <header className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-            Import students from CSV
+            Add student
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Upload a CSV, map columns, preview, and bulk-create student records
-            with their guardians.
+            Enroll a new student in this branch.
           </p>
         </div>
         <Link
-          href={`/b/${branchId}/people/students`}
+          href={`/b/${branchId}/students`}
           className="text-sm font-medium text-primary-700 hover:text-primary-800"
         >
           Cancel
         </Link>
       </header>
-      <StudentImportWizard branchId={branchId} />
+      <StudentAdmissionForm branchId={branchId} />
     </div>
   );
 }

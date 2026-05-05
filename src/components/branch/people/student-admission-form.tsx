@@ -255,7 +255,7 @@ export function StudentAdmissionForm({ branchId }: { branchId: string }) {
         })),
       });
       toast.success("Student admitted.");
-      router.push(`/b/${branchId}/people/students/${created.id}`);
+      router.push(`/b/${branchId}/students/${created.id}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not admit student");
     }
@@ -738,7 +738,7 @@ export function StudentAdmissionForm({ branchId }: { branchId: string }) {
         <Button
           type="button"
           variant="ghost"
-          onClick={() => router.push(`/b/${branchId}/people/students`)}
+          onClick={() => router.push(`/b/${branchId}/students`)}
           disabled={submitting}
         >
           Cancel
