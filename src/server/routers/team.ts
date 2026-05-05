@@ -20,6 +20,7 @@ import {
 } from "@/lib/permissions";
 import { sendEmail, renderInviteEmail } from "@/lib/email";
 import { env } from "@/env";
+import { logAction } from "@/lib/audit";
 
 const generatePassword = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 16);
 
@@ -289,6 +290,16 @@ export const teamRouter = router({
           e instanceof Error ? e.message : "Email could not be sent.";
       }
 
+      await logAction({
+        ctx,
+        action: "team.invited",
+        entityType: "membership",
+        entityId: result.membershipId,
+        entityLabel: email,
+        branchId,
+        details: { role: input.role, email, emailSent },
+      });
+
       return {
         membershipId: result.membershipId,
         email,
@@ -374,11 +385,30 @@ export const teamRouter = router({
         }
       }
 
+      // Snapshot the email + role before delete so the audit row can
+      // record who was removed.
+      const [snapshot] = await ctx.db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, target.userId))
+        .limit(1);
+
       // Hard delete the membership row. Their user account survives if
       // they're a member of another institution; if not, this is the
       // appropriate cleanup. Historical data (fees, attendance) keeps
       // FK-pointing at users.id so it remains intact.
       await ctx.db.delete(memberships).where(eq(memberships.id, target.id));
+
+      await logAction({
+        ctx,
+        action: "team.removed",
+        entityType: "membership",
+        entityId: target.id,
+        entityLabel: snapshot?.email ?? null,
+        branchId: target.branchId,
+        details: { role: target.role, email: snapshot?.email ?? null },
+      });
+
       return { ok: true };
     }),
 

@@ -11,6 +11,7 @@ import { branches } from "@/db/schema/branches";
 import { memberships } from "@/db/schema/memberships";
 import { users } from "@/db/schema/auth";
 import { requirePermission, type Role } from "@/lib/permissions";
+import { logAction } from "@/lib/audit";
 
 const codeSchema = z
   .string()
@@ -164,6 +165,16 @@ export const branchRouter = router({
           isActive: true,
         })
         .returning();
+      if (created) {
+        await logAction({
+          ctx,
+          action: "branch.created",
+          entityType: "branch",
+          entityId: created.id,
+          entityLabel: created.name,
+          branchId: created.id,
+        });
+      }
       return created;
     }),
 
@@ -223,6 +234,16 @@ export const branchRouter = router({
         })
         .where(eq(branches.id, input.id))
         .returning();
+      if (updated) {
+        await logAction({
+          ctx,
+          action: "branch.updated",
+          entityType: "branch",
+          entityId: updated.id,
+          entityLabel: updated.name,
+          branchId: updated.id,
+        });
+      }
       return updated;
     }),
 

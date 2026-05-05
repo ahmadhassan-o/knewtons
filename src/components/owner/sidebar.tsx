@@ -22,6 +22,7 @@ import {
   BarChart3,
   FileText,
   Megaphone,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -66,6 +67,12 @@ const PRIMARY_NAV: NavItem[] = [
     label: "Subscription",
     icon: CreditCard,
     permission: "manage_subscription",
+  },
+  {
+    href: "/dashboard/audit",
+    label: "Audit log",
+    icon: ScrollText,
+    permission: "manage_institution",
   },
 ];
 

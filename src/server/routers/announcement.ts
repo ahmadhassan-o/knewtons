@@ -22,6 +22,7 @@ import {
 } from "@/db/schema/announcements";
 import { memberships } from "@/db/schema/memberships";
 import type { Role } from "@/lib/permissions";
+import { logAction } from "@/lib/audit";
 
 function requireOwner(role: Role | string): void {
   if (role !== "owner") {
@@ -156,6 +157,20 @@ export const announcementRouter = router({
           expiresAt: input.expiresAt ?? null,
         })
         .returning();
+      if (created) {
+        await logAction({
+          ctx,
+          action: "announcement.created",
+          entityType: "announcement",
+          entityId: created.id,
+          entityLabel: created.title,
+          details: {
+            priority: input.priority,
+            targetBranches: input.targetBranches.length,
+            targetRoles: input.targetRoles.length,
+          },
+        });
+      }
       return created;
     }),
 

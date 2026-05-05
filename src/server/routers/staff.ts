@@ -19,6 +19,7 @@ import { users, accounts } from "@/db/schema/auth";
 import { memberships } from "@/db/schema/memberships";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { generateStaffIdNumber } from "@/lib/staff-helpers";
+import { logAction } from "@/lib/audit";
 
 const generatePassword = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 16);
 
@@ -230,6 +231,15 @@ export const staffRouter = router({
         return { staff: staffRow, tempPassword };
       });
 
+      await logAction({
+        ctx,
+        action: "staff.created",
+        entityType: "staff",
+        entityId: result.staff.id,
+        entityLabel: `${result.staff.firstName} ${result.staff.lastName}`,
+        branchId: result.staff.branchId,
+      });
+
       return result;
     }),
 
@@ -319,6 +329,16 @@ export const staffRouter = router({
         })
         .where(eq(staff.id, input.id))
         .returning();
+      if (updated) {
+        await logAction({
+          ctx,
+          action: "staff.updated",
+          entityType: "staff",
+          entityId: updated.id,
+          entityLabel: `${updated.firstName} ${updated.lastName}`,
+          branchId: updated.branchId,
+        });
+      }
       return updated;
     }),
 
@@ -398,6 +418,20 @@ export const staffRouter = router({
         return updated;
       });
 
+      if (result) {
+        await logAction({
+          ctx,
+          action: "staff.status_changed",
+          entityType: "staff",
+          entityId: result.id,
+          entityLabel: `${result.firstName} ${result.lastName}`,
+          branchId: result.branchId,
+          details: {
+            oldStatus: found.employmentStatus,
+            newStatus: input.status,
+          },
+        });
+      }
       return result;
     }),
 });

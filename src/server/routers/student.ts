@@ -23,6 +23,7 @@ import {
   documents,
 } from "@/db/schema/people";
 import { requirePermission, type Role } from "@/lib/permissions";
+import { logAction } from "@/lib/audit";
 import {
   detectSiblings,
   generateGRNumber,
@@ -465,6 +466,15 @@ export const studentRouter = router({
         return studentRow;
       });
 
+      await logAction({
+        ctx,
+        action: "student.created",
+        entityType: "student",
+        entityId: result.id,
+        entityLabel: `${result.firstName} ${result.lastName}`,
+        branchId: result.branchId,
+      });
+
       return result;
     }),
 
@@ -544,6 +554,16 @@ export const studentRouter = router({
         })
         .where(eq(students.id, input.id))
         .returning();
+      if (updated) {
+        await logAction({
+          ctx,
+          action: "student.updated",
+          entityType: "student",
+          entityId: updated.id,
+          entityLabel: `${updated.firstName} ${updated.lastName}`,
+          branchId: updated.branchId,
+        });
+      }
       return updated;
     }),
 
@@ -600,6 +620,21 @@ export const studentRouter = router({
         return next;
       });
 
+      if (updated) {
+        await logAction({
+          ctx,
+          action: "student.transferred",
+          entityType: "student",
+          entityId: updated.id,
+          entityLabel: `${updated.firstName} ${updated.lastName}`,
+          branchId: updated.branchId,
+          details: {
+            fromBranchId: found.student.branchId,
+            toBranchId: input.newBranchId,
+            reason: input.reason ?? null,
+          },
+        });
+      }
       return updated;
     }),
 
@@ -631,6 +666,17 @@ export const studentRouter = router({
         })
         .where(eq(students.id, input.id))
         .returning();
+      if (updated) {
+        await logAction({
+          ctx,
+          action: "student.withdrawn",
+          entityType: "student",
+          entityId: updated.id,
+          entityLabel: `${updated.firstName} ${updated.lastName}`,
+          branchId: updated.branchId,
+          details: { reason: input.reason },
+        });
+      }
       return updated;
     }),
 

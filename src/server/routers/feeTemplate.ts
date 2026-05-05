@@ -18,6 +18,7 @@ import {
   feeTemplateLines,
 } from "@/db/schema/fees";
 import { requirePermission, type Role } from "@/lib/permissions";
+import { logAction } from "@/lib/audit";
 
 const codeSchema = z
   .string()
@@ -408,6 +409,20 @@ export const feeTemplateRouter = router({
         }));
         await tx.insert(feeStructures).values(inserts);
         return { created: inserts.length };
+      });
+
+      await logAction({
+        ctx,
+        action: "feeTemplate.applied",
+        entityType: "fee_template",
+        entityId: template.id,
+        entityLabel: template.name,
+        branchId: input.branchId,
+        details: {
+          classId: input.classId,
+          academicYearId: input.academicYearId,
+          created: result.created,
+        },
       });
 
       return result;

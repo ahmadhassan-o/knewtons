@@ -12,3 +12,4 @@ export * from "./fees";
 export * from "./vouchers";
 export * from "./feedback";
 export * from "./announcements";
+export * from "./audit";

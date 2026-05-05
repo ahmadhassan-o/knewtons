@@ -23,6 +23,7 @@ import {
   payments,
 } from "@/db/schema/vouchers";
 import { requirePermission, type Role } from "@/lib/permissions";
+import { logAction } from "@/lib/audit";
 import {
   computeConcessionForLine,
   computeLineFine,
@@ -635,6 +636,17 @@ export const voucherRouter = router({
         return { generated, skipped, errors };
       });
 
+      await logAction({
+        ctx,
+        action: "voucher.generated",
+        entityType: "voucher_batch",
+        details: {
+          generated: result.generated,
+          skipped: result.skipped,
+          errors: result.errors.length,
+        },
+      });
+
       return result;
     }),
 
@@ -691,6 +703,17 @@ export const voucherRouter = router({
         })
         .where(eq(vouchers.id, input.id))
         .returning();
+      if (updated) {
+        await logAction({
+          ctx,
+          action: "voucher.cancelled",
+          entityType: "voucher",
+          entityId: updated.id,
+          entityLabel: updated.voucherNumber,
+          branchId: updated.branchId,
+          details: { reason: input.reason },
+        });
+      }
       return updated;
     }),
 

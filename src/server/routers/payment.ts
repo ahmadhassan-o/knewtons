@@ -11,6 +11,7 @@ import { students } from "@/db/schema/people";
 import { users } from "@/db/schema/auth";
 import { vouchers, payments } from "@/db/schema/vouchers";
 import { requirePermission, type Role } from "@/lib/permissions";
+import { logAction } from "@/lib/audit";
 
 const methodEnum = z.enum([
   "cash",
@@ -160,6 +161,20 @@ export const paymentRouter = router({
         return { payment: created, voucher: updatedVoucher };
       });
 
+      await logAction({
+        ctx,
+        action: "payment.recorded",
+        entityType: "payment",
+        entityId: result.payment.id,
+        entityLabel: result.voucher?.voucherNumber ?? null,
+        branchId: result.voucher?.branchId ?? null,
+        details: {
+          amount: input.amount,
+          method: input.method,
+          voucherId: input.voucherId,
+        },
+      });
+
       return result;
     }),
 
@@ -208,6 +223,20 @@ export const paymentRouter = router({
         await recomputeVoucherStatus(tx, row.payment.voucherId);
         return updated;
       });
+      if (result) {
+        await logAction({
+          ctx,
+          action: "payment.reversed",
+          entityType: "payment",
+          entityId: result.id,
+          entityLabel: row.voucher.voucherNumber,
+          branchId: row.voucher.branchId,
+          details: {
+            amount: Number(result.amount),
+            reason: input.reason,
+          },
+        });
+      }
       return result;
     }),
 
