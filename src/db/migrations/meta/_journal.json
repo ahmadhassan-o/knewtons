@@ -99,6 +99,13 @@
       "when": 1777985565992,
       "tag": "0013_curvy_molly_hayes",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1777987260326,
+      "tag": "0014_red_odin",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,766 @@
+// Exam router. Owns lifecycle (planned → marks_entry → published →
+// archived) plus the publish flow that materialises exam_results rows
+// and re-ranks positions. The publish path is the only place result
+// rows are created/updated; everything else reads them.
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { router, tenantProcedure } from "../trpc";
+import { branches } from "@/db/schema/branches";
+import { classes } from "@/db/schema/classes";
+import { academicYears } from "@/db/schema/academics";
+import { students } from "@/db/schema/people";
+import {
+  exams,
+  examSubjects,
+  examResults,
+  studentMarks,
+  subjects,
+} from "@/db/schema/exams";
+import { requirePermission, type Role } from "@/lib/permissions";
+import {
+  computeStudentResult,
+  computePositions,
+  computeSectionPositions,
+} from "@/lib/exam-helpers";
+import { logAction } from "@/lib/audit";
+
+const examTypeSchema = z.enum([
+  "annual",
+  "term_with_final",
+  "term_weighted",
+  "semester",
+  "continuous",
+]);
+
+async function getExamInTenant(
+  database: typeof import("@/db").db,
+  institutionId: string,
+  examId: string,
+) {
+  const [row] = await database
+    .select({ exam: exams, branch: branches })
+    .from(exams)
+    .innerJoin(branches, eq(branches.id, exams.branchId))
+    .where(
+      and(
+        eq(exams.id, examId),
+        eq(branches.institutionId, institutionId),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+async function ensureBranchInTenant(
+  database: typeof import("@/db").db,
+  institutionId: string,
+  branchId: string,
+): Promise<void> {
+  const [row] = await database
+    .select({ id: branches.id })
+    .from(branches)
+    .where(
+      and(eq(branches.id, branchId), eq(branches.institutionId, institutionId)),
+    )
+    .limit(1);
+  if (!row)
+    throw new TRPCError({ code: "NOT_FOUND", message: "Branch not found." });
+}
+
+async function resolveActiveYearId(
+  database: typeof import("@/db").db,
+  institutionId: string,
+): Promise<string> {
+  const [row] = await database
+    .select({ id: academicYears.id })
+    .from(academicYears)
+    .where(
+      and(
+        eq(academicYears.institutionId, institutionId),
+        eq(academicYears.isActive, true),
+      ),
+    )
+    .orderBy(desc(academicYears.createdAt))
+    .limit(1);
+  if (!row)
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "No active academic year configured.",
+    });
+  return row.id;
+}
+
+export const examRouter = router({
+  list: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        academicYearId: z.string().min(1).optional(),
+        status: z
+          .enum([
+            "planned",
+            "in_progress",
+            "marks_entry",
+            "published",
+            "archived",
+          ])
+          .optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      await ensureBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      const conds = [eq(exams.branchId, input.branchId)];
+      if (input.academicYearId)
+        conds.push(eq(exams.academicYearId, input.academicYearId));
+      if (input.status) conds.push(eq(exams.status, input.status));
+      const examRows = await ctx.db
+        .select()
+        .from(exams)
+        .where(and(...conds))
+        .orderBy(desc(exams.createdAt));
+      if (examRows.length === 0) return [];
+
+      // Hydrate per-exam stats: classes, students, marks-entered % so the
+      // active-tab cards can show progress without N round-trips.
+      const examIds = examRows.map((e) => e.id);
+      const subjectRows = await ctx.db
+        .select({
+          examId: examSubjects.examId,
+          classId: examSubjects.classId,
+          examSubjectId: examSubjects.id,
+        })
+        .from(examSubjects)
+        .where(inArray(examSubjects.examId, examIds));
+
+      const examIdToClasses = new Map<string, Set<string>>();
+      const examIdToSubjects = new Map<string, string[]>();
+      for (const r of subjectRows) {
+        const cls = examIdToClasses.get(r.examId) ?? new Set<string>();
+        cls.add(r.classId);
+        examIdToClasses.set(r.examId, cls);
+        const subs = examIdToSubjects.get(r.examId) ?? [];
+        subs.push(r.examSubjectId);
+        examIdToSubjects.set(r.examId, subs);
+      }
+
+      // Marks completion: count of student_marks with non-null + not absent
+      // marks vs total slots (students × subjects per class).
+      const allExamSubjectIds = subjectRows.map((r) => r.examSubjectId);
+      const enteredCounts = allExamSubjectIds.length
+        ? await ctx.db
+            .select({
+              examSubjectId: studentMarks.examSubjectId,
+              entered: studentMarks.id,
+            })
+            .from(studentMarks)
+            .where(
+              and(
+                inArray(studentMarks.examSubjectId, allExamSubjectIds),
+                // Either has marks or marked absent.
+              ),
+            )
+        : [];
+      const enteredByExamSubject = new Map<string, number>();
+      for (const r of enteredCounts) {
+        enteredByExamSubject.set(
+          r.examSubjectId,
+          (enteredByExamSubject.get(r.examSubjectId) ?? 0) + 1,
+        );
+      }
+
+      // Student count per class (for slot total).
+      const allClassIds = Array.from(
+        new Set(subjectRows.map((r) => r.classId)),
+      );
+      const studentCounts = allClassIds.length
+        ? await ctx.db
+            .select({
+              classId: students.currentClassId,
+              id: students.id,
+            })
+            .from(students)
+            .where(
+              and(
+                inArray(students.currentClassId, allClassIds),
+                eq(students.admissionStatus, "enrolled"),
+              ),
+            )
+        : [];
+      const studentsByClass = new Map<string, number>();
+      for (const r of studentCounts) {
+        if (!r.classId) continue;
+        studentsByClass.set(
+          r.classId,
+          (studentsByClass.get(r.classId) ?? 0) + 1,
+        );
+      }
+
+      return examRows.map((e) => {
+        const classIds = Array.from(examIdToClasses.get(e.id) ?? []);
+        const examSubjectIds = examIdToSubjects.get(e.id) ?? [];
+        const slotsTotal = subjectRows
+          .filter((r) => r.examId === e.id)
+          .reduce(
+            (acc, r) => acc + (studentsByClass.get(r.classId) ?? 0),
+            0,
+          );
+        const entered = examSubjectIds.reduce(
+          (acc, id) => acc + (enteredByExamSubject.get(id) ?? 0),
+          0,
+        );
+        const totalStudents = classIds.reduce(
+          (acc, id) => acc + (studentsByClass.get(id) ?? 0),
+          0,
+        );
+        const pct =
+          slotsTotal > 0 ? Math.round((entered / slotsTotal) * 100) : 0;
+        return {
+          ...e,
+          classCount: classIds.length,
+          studentCount: totalStudents,
+          marksEnteredPct: pct,
+        };
+      });
+    }),
+
+  getById: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.id,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const examSubjectsRows = await ctx.db
+        .select({
+          examSubject: examSubjects,
+          subject: subjects,
+          class: classes,
+        })
+        .from(examSubjects)
+        .innerJoin(subjects, eq(subjects.id, examSubjects.subjectId))
+        .innerJoin(classes, eq(classes.id, examSubjects.classId))
+        .where(eq(examSubjects.examId, found.exam.id))
+        .orderBy(asc(classes.level), asc(classes.name), asc(examSubjects.displayOrder));
+
+      return { exam: found.exam, examSubjects: examSubjectsRows };
+    }),
+
+  create: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        name: z.string().trim().min(1).max(120),
+        examType: examTypeSchema,
+        termNumber: z.number().int().min(1).max(10).nullable().optional(),
+        weightPercentage: z
+          .number()
+          .min(0)
+          .max(100)
+          .nullable()
+          .optional(),
+        startDate: z.coerce.date().nullable().optional(),
+        endDate: z.coerce.date().nullable().optional(),
+        resultPublishDate: z.coerce.date().nullable().optional(),
+        notes: z.string().trim().max(500).optional(),
+        classes: z
+          .array(
+            z.object({
+              classId: z.string().min(1),
+              subjects: z
+                .array(
+                  z.object({
+                    subjectId: z.string().min(1),
+                    maxMarks: z.number().int().min(1).max(1000),
+                    passingMarks: z.number().int().min(0).max(1000),
+                    weightInTotal: z.number().min(0).max(100).default(100),
+                    examDate: z.coerce.date().nullable().optional(),
+                  }),
+                )
+                .min(1),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      await ensureBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      const yearId = await resolveActiveYearId(
+        ctx.db,
+        ctx.currentInstitution.id,
+      );
+
+      // Validate every class belongs to this branch.
+      const classIds = input.classes.map((c) => c.classId);
+      const ownedClasses = await ctx.db
+        .select({ id: classes.id })
+        .from(classes)
+        .where(
+          and(
+            inArray(classes.id, classIds),
+            eq(classes.branchId, input.branchId),
+          ),
+        );
+      if (ownedClasses.length !== classIds.length) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "One or more classes don't belong to this branch.",
+        });
+      }
+
+      // Validate every subject belongs to this institution.
+      const subjectIds = Array.from(
+        new Set(
+          input.classes.flatMap((c) =>
+            c.subjects.map((s) => s.subjectId),
+          ),
+        ),
+      );
+      const ownedSubjects = await ctx.db
+        .select({ id: subjects.id })
+        .from(subjects)
+        .where(
+          and(
+            inArray(subjects.id, subjectIds),
+            eq(subjects.institutionId, ctx.currentInstitution.id),
+          ),
+        );
+      if (ownedSubjects.length !== subjectIds.length) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "One or more subjects don't belong to this institution.",
+        });
+      }
+
+      const result = await ctx.db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(exams)
+          .values({
+            branchId: input.branchId,
+            academicYearId: yearId,
+            name: input.name,
+            examType: input.examType,
+            termNumber: input.termNumber ?? null,
+            weightPercentage:
+              input.weightPercentage !== undefined &&
+              input.weightPercentage !== null
+                ? input.weightPercentage.toFixed(2)
+                : null,
+            startDate: input.startDate
+              ? input.startDate.toISOString().slice(0, 10)
+              : null,
+            endDate: input.endDate
+              ? input.endDate.toISOString().slice(0, 10)
+              : null,
+            resultPublishDate: input.resultPublishDate
+              ? input.resultPublishDate.toISOString().slice(0, 10)
+              : null,
+            notes: input.notes ?? null,
+          })
+          .returning();
+        if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+        const inserts: (typeof examSubjects.$inferInsert)[] = [];
+        for (const c of input.classes) {
+          c.subjects.forEach((s, idx) => {
+            inserts.push({
+              examId: created.id,
+              classId: c.classId,
+              subjectId: s.subjectId,
+              maxMarks: s.maxMarks,
+              passingMarks: s.passingMarks,
+              weightInTotal: s.weightInTotal.toFixed(2),
+              examDate: s.examDate
+                ? s.examDate.toISOString().slice(0, 10)
+                : null,
+              displayOrder: idx,
+            });
+          });
+        }
+        if (inserts.length > 0) {
+          await tx.insert(examSubjects).values(inserts);
+        }
+        return created;
+      });
+
+      await logAction({
+        ctx,
+        action: "exam.created",
+        entityType: "exam",
+        entityId: result.id,
+        entityLabel: result.name,
+        branchId: input.branchId,
+        details: {
+          examType: input.examType,
+          classCount: input.classes.length,
+        },
+      });
+
+      return result;
+    }),
+
+  update: tenantProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().trim().min(1).max(120).optional(),
+        startDate: z.coerce.date().nullable().optional(),
+        endDate: z.coerce.date().nullable().optional(),
+        resultPublishDate: z.coerce.date().nullable().optional(),
+        weightPercentage: z.number().min(0).max(100).nullable().optional(),
+        notes: z.string().trim().max(500).nullable().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.id,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      const [updated] = await ctx.db
+        .update(exams)
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.startDate !== undefined
+            ? {
+                startDate: input.startDate
+                  ? input.startDate.toISOString().slice(0, 10)
+                  : null,
+              }
+            : {}),
+          ...(input.endDate !== undefined
+            ? {
+                endDate: input.endDate
+                  ? input.endDate.toISOString().slice(0, 10)
+                  : null,
+              }
+            : {}),
+          ...(input.resultPublishDate !== undefined
+            ? {
+                resultPublishDate: input.resultPublishDate
+                  ? input.resultPublishDate.toISOString().slice(0, 10)
+                  : null,
+              }
+            : {}),
+          ...(input.weightPercentage !== undefined
+            ? {
+                weightPercentage:
+                  input.weightPercentage === null
+                    ? null
+                    : input.weightPercentage.toFixed(2),
+              }
+            : {}),
+          ...(input.notes !== undefined ? { notes: input.notes } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(exams.id, input.id))
+        .returning();
+      return updated;
+    }),
+
+  cloneExam: tenantProcedure
+    .input(
+      z.object({
+        examId: z.string().min(1),
+        newName: z.string().trim().min(1).max(120),
+        startDate: z.coerce.date().nullable().optional(),
+        endDate: z.coerce.date().nullable().optional(),
+        resultPublishDate: z.coerce.date().nullable().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const subjectsRows = await ctx.db
+        .select()
+        .from(examSubjects)
+        .where(eq(examSubjects.examId, found.exam.id));
+
+      return ctx.db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(exams)
+          .values({
+            branchId: found.exam.branchId,
+            academicYearId: found.exam.academicYearId,
+            name: input.newName,
+            examType: found.exam.examType,
+            termNumber: found.exam.termNumber,
+            weightPercentage: found.exam.weightPercentage,
+            startDate: input.startDate
+              ? input.startDate.toISOString().slice(0, 10)
+              : null,
+            endDate: input.endDate
+              ? input.endDate.toISOString().slice(0, 10)
+              : null,
+            resultPublishDate: input.resultPublishDate
+              ? input.resultPublishDate.toISOString().slice(0, 10)
+              : null,
+            notes: found.exam.notes,
+          })
+          .returning();
+        if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+        if (subjectsRows.length > 0) {
+          await tx.insert(examSubjects).values(
+            subjectsRows.map((s) => ({
+              examId: created.id,
+              classId: s.classId,
+              subjectId: s.subjectId,
+              maxMarks: s.maxMarks,
+              passingMarks: s.passingMarks,
+              weightInTotal: s.weightInTotal,
+              examDate: null,
+              displayOrder: s.displayOrder,
+            })),
+          );
+        }
+        return created;
+      });
+    }),
+
+  markAsInProgress: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.id,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      const [updated] = await ctx.db
+        .update(exams)
+        .set({ status: "in_progress", updatedAt: new Date() })
+        .where(eq(exams.id, input.id))
+        .returning();
+      return updated;
+    }),
+
+  openMarksEntry: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.id,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      const [updated] = await ctx.db
+        .update(exams)
+        .set({ status: "marks_entry", updatedAt: new Date() })
+        .where(eq(exams.id, input.id))
+        .returning();
+      return updated;
+    }),
+
+  publishResults: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.id,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // Get all students taking this exam (one per class involved).
+      const examClassRows = await ctx.db
+        .selectDistinct({ classId: examSubjects.classId })
+        .from(examSubjects)
+        .where(eq(examSubjects.examId, found.exam.id));
+      const classIds = examClassRows.map((r) => r.classId);
+      if (classIds.length === 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Exam has no subjects configured.",
+        });
+      }
+
+      const studentRows = await ctx.db
+        .select({
+          id: students.id,
+          classId: students.currentClassId,
+          sectionId: students.currentSectionId,
+        })
+        .from(students)
+        .where(
+          and(
+            inArray(students.currentClassId, classIds),
+            eq(students.admissionStatus, "enrolled"),
+          ),
+        );
+
+      // Compute + persist each student's result row outside a single
+      // monster transaction — Postgres handles the workload fine and a
+      // single failed compute shouldn't roll back everyone else's. The
+      // status update + audit log run after.
+      for (const s of studentRows) {
+        if (!s.classId) continue;
+        const result = await computeStudentResult({
+          examId: found.exam.id,
+          studentId: s.id,
+          classId: s.classId,
+          db: ctx.db,
+        });
+        const baseValues = {
+          examId: found.exam.id,
+          studentId: s.id,
+          classId: s.classId,
+          totalMarksObtained: result.totalMarksObtained.toFixed(2),
+          totalMaxMarks: result.totalMaxMarks.toFixed(2),
+          percentage: result.percentage.toFixed(2),
+          gpa: result.gpa !== null ? result.gpa.toFixed(2) : null,
+          letterGrade: result.letterGrade,
+          gradeBandId: result.gradeBandId,
+          resultStatus: result.resultStatus,
+          subjectsFailed: result.subjectsFailed,
+          isPublished: true,
+          computedAt: new Date(),
+        };
+        const [existing] = await ctx.db
+          .select({ id: examResults.id })
+          .from(examResults)
+          .where(
+            and(
+              eq(examResults.examId, found.exam.id),
+              eq(examResults.studentId, s.id),
+            ),
+          )
+          .limit(1);
+        if (existing) {
+          await ctx.db
+            .update(examResults)
+            .set(baseValues)
+            .where(eq(examResults.id, existing.id));
+        } else {
+          await ctx.db.insert(examResults).values(baseValues);
+        }
+      }
+
+      // Re-rank.
+      for (const classId of classIds) {
+        await computePositions({
+          examId: found.exam.id,
+          classId,
+          db: ctx.db,
+        });
+      }
+      const sectionIds = Array.from(
+        new Set(
+          studentRows
+            .map((s) => s.sectionId)
+            .filter(Boolean) as string[],
+        ),
+      );
+      for (const sectionId of sectionIds) {
+        await computeSectionPositions({
+          examId: found.exam.id,
+          sectionId,
+          db: ctx.db,
+        });
+      }
+
+      const [updated] = await ctx.db
+        .update(exams)
+        .set({
+          status: "published",
+          isResultsPublished: true,
+          updatedAt: new Date(),
+        })
+        .where(eq(exams.id, input.id))
+        .returning();
+
+      await logAction({
+        ctx,
+        action: "exam.published",
+        entityType: "exam",
+        entityId: found.exam.id,
+        entityLabel: found.exam.name,
+        branchId: found.exam.branchId,
+        details: { studentCount: studentRows.length },
+      });
+
+      return updated;
+    }),
+
+  unpublishResults: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.id,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      await ctx.db
+        .update(examResults)
+        .set({ isPublished: false })
+        .where(eq(examResults.examId, input.id));
+
+      const [updated] = await ctx.db
+        .update(exams)
+        .set({
+          status: "marks_entry",
+          isResultsPublished: false,
+          updatedAt: new Date(),
+        })
+        .where(eq(exams.id, input.id))
+        .returning();
+
+      await logAction({
+        ctx,
+        action: "exam.unpublished",
+        entityType: "exam",
+        entityId: found.exam.id,
+        entityLabel: found.exam.name,
+        branchId: found.exam.branchId,
+      });
+
+      return updated;
+    }),
+
+  archive: tenantProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.id,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      const [updated] = await ctx.db
+        .update(exams)
+        .set({ status: "archived", updatedAt: new Date() })
+        .where(eq(exams.id, input.id))
+        .returning();
+      return updated;
+    }),
+
+});

@@ -27,6 +27,9 @@ import { ownerRouter } from "./owner";
 import { announcementRouter } from "./announcement";
 import { auditRouter } from "./audit";
 import { attendanceRouter } from "./attendance";
+import { subjectRouter } from "./subject";
+import { examRouter } from "./exam";
+import { marksRouter } from "./marks";
 import { feedbackRouter } from "./feedback";
 
 export const appRouter = router({
@@ -57,6 +60,9 @@ export const appRouter = router({
   announcement: announcementRouter,
   audit: auditRouter,
   attendance: attendanceRouter,
+  subject: subjectRouter,
+  exam: examRouter,
+  marks: marksRouter,
   feedback: feedbackRouter,
 });
 
