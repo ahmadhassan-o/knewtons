@@ -10,7 +10,7 @@
 // already handled by the (app) layout.
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { eq, and, asc, count, isNotNull, sql } from "drizzle-orm";
+import { eq, and, asc, count } from "drizzle-orm";
 import { formatDistanceToNow } from "date-fns";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
@@ -26,11 +26,7 @@ import {
   type ChecklistItem,
 } from "@/components/owner/dashboard/onboarding-checklist";
 import { TrialCountdown } from "@/components/owner/dashboard/trial-countdown";
-import { OwnerMetricCard } from "@/components/owner/dashboard/metric-card";
-import {
-  BranchPerformance,
-  type BranchPerf,
-} from "@/components/owner/dashboard/branch-performance";
+import { InstitutionOverview } from "@/components/owner/dashboard/institution-overview";
 import {
   ActivityWidget,
   type ActivityItem,
@@ -81,16 +77,15 @@ export default async function DashboardPage() {
     .limit(1);
   if (!institution) return null;
 
-  // Gather every read in parallel — none of them depend on each other.
+  // Owner-shell reads needed for the checklist + activity feed. The
+  // cross-branch aggregate widgets fetch their own data via
+  // owner.* tRPC procedures — keeps this server component lean.
   const [
     branchRows,
-    activeStaffRow,
     activeBranchesRow,
-    pendingInvitesRow,
+    activeMembershipsRow,
     yearRows,
     subState,
-    staffPerBranch,
-    classesPerBranch,
     classCountTotalRow,
   ] = await Promise.all([
     db
@@ -105,19 +100,6 @@ export default async function DashboardPage() {
       .from(branches)
       .where(eq(branches.institutionId, institution.id))
       .orderBy(asc(branches.createdAt)),
-    db
-      .select({ n: count() })
-      .from(memberships)
-      .where(
-        and(
-          eq(memberships.institutionId, institution.id),
-          eq(memberships.isActive, true),
-          // "Active staff" excludes pending invites (acceptedAt = null).
-          // The owner row is grandfathered in via the separate ownerCount
-          // query below.
-          isNotNull(memberships.acceptedAt),
-        ),
-      ),
     db
       .select({ n: count() })
       .from(branches)
@@ -143,33 +125,12 @@ export default async function DashboardPage() {
       .orderBy(asc(academicYears.createdAt))
       .limit(1),
     getSubscriptionState(db, institution.id),
-    db
-      .select({
-        branchId: memberships.branchId,
-        n: sql<number>`count(*)::int`.as("n"),
-      })
-      .from(memberships)
-      .where(
-        and(
-          eq(memberships.institutionId, institution.id),
-          eq(memberships.isActive, true),
-        ),
-      )
-      .groupBy(memberships.branchId),
-    db
-      .select({
-        branchId: classes.branchId,
-        n: sql<number>`count(*)::int`.as("n"),
-      })
-      .from(classes)
-      .where(eq(classes.isActive, true))
-      .groupBy(classes.branchId),
     db.select({ n: count() }).from(classes).where(eq(classes.isActive, true)),
   ]);
 
-  // Owners typically pre-date the invite flow → acceptedAt is null. Add
-  // them on top of the strict "accepted" count so the displayed number
-  // doesn't stay at 0 forever for solo owners.
+  // Owner count drives the "team invited" check — owners predate the
+  // invite flow (acceptedAt = null), so we count them separately and
+  // compare to the total membership count.
   const [{ ownerCount }] = await db
     .select({ ownerCount: count() })
     .from(memberships)
@@ -181,24 +142,12 @@ export default async function DashboardPage() {
       ),
     );
 
-  const totalActiveStaff = Number(activeStaffRow[0].n) + Number(ownerCount);
   const totalActiveBranches = Number(activeBranchesRow[0].n);
-  const totalActiveMemberships = Number(pendingInvitesRow[0].n);
-  // True if at least one non-owner active membership exists — what the
-  // checklist treats as "team invited".
+  const totalActiveMemberships = Number(activeMembershipsRow[0].n);
   const teamInvited = totalActiveMemberships > Number(ownerCount);
 
   const academicYear = yearRows[0] ?? null;
   const totalActiveClasses = Number(classCountTotalRow[0]?.n ?? 0);
-
-  const staffByBranch = new Map<string, number>();
-  for (const row of staffPerBranch) {
-    if (row.branchId) staffByBranch.set(row.branchId, Number(row.n));
-  }
-  const classesByBranch = new Map<string, number>();
-  for (const row of classesPerBranch) {
-    if (row.branchId) classesByBranch.set(row.branchId, Number(row.n));
-  }
 
   const checklist: ChecklistItem[] = [
     { label: "Institution details set", done: !!institution.institutionType },
@@ -264,22 +213,8 @@ export default async function DashboardPage() {
     ? daysFromNow(subState.subscription.trialEndsAt)
     : 0;
 
-  const branchPerf: BranchPerf[] = branchRows
-    .filter((b) => b.isActive)
-    .sort(
-      (a, b) =>
-        Number(b.isHeadOffice) - Number(a.isHeadOffice) || a.name.localeCompare(b.name),
-    )
-    .map((b) => ({
-      id: b.id,
-      name: b.name,
-      code: b.code,
-      isHeadOffice: b.isHeadOffice,
-      staffCount: staffByBranch.get(b.id) ?? 0,
-      classCount: classesByBranch.get(b.id) ?? 0,
-      // Real student count drops in when the People module ships.
-      studentCount: 0,
-    }));
+  const showOverview =
+    !!institution.onboardingCompletedAt && totalActiveBranches > 0;
 
   return (
     <div className="grid gap-6">
@@ -289,49 +224,15 @@ export default async function DashboardPage() {
         branchLabel={`${totalActiveBranches} ${totalActiveBranches === 1 ? "branch" : "branches"}`}
       />
 
+      {showOverview && <InstitutionOverview />}
+
       <OnboardingChecklist items={checklist} />
 
       {showTrial && trialDaysLeft > 0 && (
         <TrialCountdown daysLeft={trialDaysLeft} totalDays={14} />
       )}
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OwnerMetricCard
-          index={0}
-          label="Total students"
-          value={0}
-          subtitle={`across ${totalActiveBranches} ${totalActiveBranches === 1 ? "branch" : "branches"}`}
-          series={[0, 0, 0, 0, 0, 0, 0]}
-        />
-        <OwnerMetricCard
-          index={1}
-          label="Today's collection"
-          value={"Rs 0"}
-          subtitle="PKR · today"
-          series={[0, 0, 0, 0, 0, 0, 0]}
-        />
-        <OwnerMetricCard
-          index={2}
-          label="Active staff"
-          value={totalActiveStaff}
-          subtitle="members + owners"
-          series={[0, 0, 0, 0, 0, 0, totalActiveStaff]}
-        />
-        <OwnerMetricCard
-          index={3}
-          label="Active branches"
-          value={totalActiveBranches}
-          subtitle={
-            totalActiveBranches === 1 ? "head office only" : "across institution"
-          }
-          series={[0, 0, 0, 0, 0, 0, totalActiveBranches]}
-        />
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <BranchPerformance branches={branchPerf} />
-        <ActivityWidget items={activity} />
-      </div>
+      <ActivityWidget items={activity} />
     </div>
   );
 }
