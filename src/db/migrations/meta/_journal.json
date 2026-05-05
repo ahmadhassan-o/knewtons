@@ -71,6 +71,13 @@
       "when": 1777974913952,
       "tag": "0009_white_expediter",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1777982121163,
+      "tag": "0010_eminent_hellfire_club",
+      "breakpoints": true
     }
   ]
 }

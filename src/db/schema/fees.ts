@@ -171,6 +171,63 @@ export const studentConcessions = pgTable(
   ],
 );
 
+// Institution-wide fee templates. Owners define a standard schedule once
+// and apply it to any branch's class. The lines reference fee_categories
+// by *code* so a template authored against TUITION/TRANSPORT works at
+// any branch that owns those codes; applyToClass refuses if a branch is
+// missing one.
+export const feeTemplates = pgTable(
+  "fee_templates",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    institutionId: text("institution_id")
+      .notNull()
+      .references(() => institutions.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    targetClassLevels: text("target_class_levels").array().notNull().default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    createdByUserId: text("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("fee_templates_institution_name_uniq").on(
+      table.institutionId,
+      table.name,
+    ),
+  ],
+);
+
+export const feeTemplateLines = pgTable("fee_template_lines", {
+  id: text("id").primaryKey().$defaultFn(() => createId()),
+  templateId: text("template_id")
+    .notNull()
+    .references(() => feeTemplates.id, { onDelete: "cascade" }),
+  feeCategoryCode: text("fee_category_code").notNull(),
+  amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  dueDayOfMonth: integer("due_day_of_month").notNull().default(10),
+  finePerDay: numeric("fine_per_day", { precision: 10, scale: 2 })
+    .notNull()
+    .default("0"),
+  fineAfterDays: integer("fine_after_days").notNull().default(7),
+  displayOrder: integer("display_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export type FeeTemplate = typeof feeTemplates.$inferSelect;
+export type NewFeeTemplate = typeof feeTemplates.$inferInsert;
+export type FeeTemplateLine = typeof feeTemplateLines.$inferSelect;
+export type NewFeeTemplateLine = typeof feeTemplateLines.$inferInsert;
+
 export type FeeCategory = typeof feeCategories.$inferSelect;
 export type NewFeeCategory = typeof feeCategories.$inferInsert;
 export type FeeStructure = typeof feeStructures.$inferSelect;

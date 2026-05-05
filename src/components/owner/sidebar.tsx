@@ -20,6 +20,7 @@ import {
   Settings,
   HelpCircle,
   BarChart3,
+  FileText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -46,6 +47,12 @@ const PRIMARY_NAV: NavItem[] = [
     permission: "manage_branches",
   },
   { href: "/branches", label: "Branches", icon: GitBranch, permission: "manage_branches" },
+  {
+    href: "/dashboard/fee-templates",
+    label: "Fee templates",
+    icon: FileText,
+    permission: "manage_fees",
+  },
   { href: "/settings/team", label: "Team", icon: Users, permission: "manage_team" },
   {
     href: "/settings/subscription",

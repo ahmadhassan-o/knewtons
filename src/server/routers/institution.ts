@@ -3,11 +3,12 @@
 // resolver depend on. Mutations are gated by manage_institution; the
 // custom-domain mutation additionally requires the `custom_domain` feature.
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, tenantProcedure } from "../trpc";
 import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
+import { academicYears } from "@/db/schema/academics";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { requireFeature } from "@/lib/feature-gate";
 
@@ -51,6 +52,25 @@ export const institutionRouter = router({
     membership: ctx.currentMembership,
     branch: ctx.currentBranch,
   })),
+
+  // Lightweight academic-year list. Owned by the institution router so any
+  // surface that needs to pick a year (fee-template apply dialog, future
+  // exam scheme dialogs) can read from one place. Active years are
+  // surfaced first; the consumer typically defaults to the active one.
+  listAcademicYears: tenantProcedure.query(async ({ ctx }) => {
+    const rows = await ctx.db
+      .select({
+        id: academicYears.id,
+        name: academicYears.name,
+        isActive: academicYears.isActive,
+        startDate: academicYears.startDate,
+        endDate: academicYears.endDate,
+      })
+      .from(academicYears)
+      .where(eq(academicYears.institutionId, ctx.currentInstitution.id))
+      .orderBy(desc(academicYears.isActive), desc(academicYears.startDate));
+    return rows;
+  }),
 
   // Settings page payload. Same scope as getCurrent today, but a separate
   // endpoint so we can broaden it (e.g. add usage / quota counts) without
