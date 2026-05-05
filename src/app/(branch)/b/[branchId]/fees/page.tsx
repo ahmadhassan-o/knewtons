@@ -21,6 +21,7 @@ export default async function BranchFeesPage({
       branchId={branchId}
       activeTab={(sp.tab ?? "setup") as "setup" | "vouchers" | "payments" | "defaulters" | "reports"}
       canManage={hasPermission(role, "manage_fees")}
+      canViewReports={hasPermission(role, "view_reports")}
     />
   );
 }

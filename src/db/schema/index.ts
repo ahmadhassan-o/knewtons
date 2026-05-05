@@ -9,4 +9,5 @@ export * from "./academics";
 export * from "./classes";
 export * from "./people";
 export * from "./fees";
+export * from "./vouchers";
 export * from "./feedback";

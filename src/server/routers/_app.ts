@@ -19,6 +19,9 @@ import { documentRouter } from "./document";
 import { feeCategoryRouter } from "./feeCategory";
 import { feeStructureRouter } from "./feeStructure";
 import { feeConcessionRouter } from "./feeConcession";
+import { voucherRouter } from "./voucher";
+import { paymentRouter } from "./payment";
+import { feeReportsRouter } from "./feeReports";
 import { feedbackRouter } from "./feedback";
 
 export const appRouter = router({
@@ -41,6 +44,9 @@ export const appRouter = router({
   feeCategory: feeCategoryRouter,
   feeStructure: feeStructureRouter,
   feeConcession: feeConcessionRouter,
+  voucher: voucherRouter,
+  payment: paymentRouter,
+  feeReports: feeReportsRouter,
   feedback: feedbackRouter,
 });
 

@@ -1,15 +1,19 @@
 // Top-of-page chrome shared by every Fees sub-tab. Title + subtitle + the
-// quick-stats row (placeholder zeros until 9b ships voucher data) + tab
-// nav. Renders the active tab's body inline. Setup is the only live tab
-// in 9a; the others render a ComingSoon block.
+// quick-stats row + tab nav. Renders the active tab's body inline. Setup
+// shipped in 9a; vouchers / payments / defaulters / reports land in 9b.
 "use client";
 import * as React from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Receipt, Wallet, AlertTriangle, BarChart3 } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { formatPKR } from "@/lib/format";
 import { FeesSetup } from "./fees-setup";
+import { VouchersTab } from "./vouchers-tab";
+import { PaymentsTab } from "./payments-tab";
+import { DefaultersTab } from "./defaulters-tab";
+import { ReportsTab } from "./reports-tab";
 
 export type FeesTabId =
   | "setup"
@@ -30,11 +34,40 @@ export function FeesShell({
   branchId,
   activeTab,
   canManage,
+  canViewReports,
 }: {
   branchId: string;
   activeTab: FeesTabId;
   canManage: boolean;
+  canViewReports: boolean;
 }) {
+  // Pull stats for the header. We use a 30-day window for the "today" /
+  // "month" + cash/online split so the stats card updates live.
+  const today = React.useMemo(() => new Date(), []);
+  const thirtyDaysAgo = React.useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return d;
+  }, []);
+
+  const summaryQuery = trpc.feeReports.collectionSummary.useQuery(
+    {
+      branchId,
+      fromDate: thirtyDaysAgo,
+      toDate: today,
+    },
+    { enabled: canViewReports },
+  );
+  const defaultersQuery = trpc.feeReports.defaulters.useQuery(
+    { branchId },
+    { enabled: canViewReports },
+  );
+
+  // Today-only collection — derive from daily array if present.
+  const todayIso = today.toISOString().slice(0, 10);
+  const todayTotal =
+    summaryQuery.data?.daily.find((d) => d.day === todayIso)?.total ?? 0;
+
   return (
     <div>
       <header className="mb-6">
@@ -48,22 +81,26 @@ export function FeesShell({
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat
             label="Today's collection"
-            value={formatPKR(0)}
+            value={formatPKR(todayTotal)}
             icon={<Wallet className="size-4" />}
           />
           <Stat
             label="This month"
-            value={formatPKR(0)}
+            value={formatPKR(summaryQuery.data?.thisMonth ?? 0)}
             icon={<Receipt className="size-4" />}
           />
           <Stat
-            label="Pending"
-            value={formatPKR(0)}
+            label="Cash · Online (30d)"
+            value={`${formatPKR(summaryQuery.data?.byCash ?? 0, {
+              withPrefix: false,
+            })} · ${formatPKR(summaryQuery.data?.byOnline ?? 0, {
+              withPrefix: false,
+            })}`}
             icon={<BarChart3 className="size-4" />}
           />
           <Stat
             label="Defaulters"
-            value="0"
+            value={String(defaultersQuery.data?.rows.length ?? 0)}
             icon={<AlertTriangle className="size-4" />}
           />
         </div>
@@ -71,7 +108,7 @@ export function FeesShell({
         <nav
           role="tablist"
           aria-label="Fees sections"
-          className="-mx-1 mt-5 flex items-end gap-1 overflow-x-auto border-b border-border-soft px-1"
+          className="-mx-1 mt-5 flex items-end gap-1 overflow-x-auto border-b border-border-soft px-1 print:hidden"
         >
           {TABS.map((t) => {
             const isActive = t.id === activeTab;
@@ -110,7 +147,18 @@ export function FeesShell({
       {activeTab === "setup" && (
         <FeesSetup branchId={branchId} canManage={canManage} />
       )}
-      {activeTab !== "setup" && <ComingInNextPrompt label={activeTab} />}
+      {activeTab === "vouchers" && (
+        <VouchersTab branchId={branchId} canManage={canManage} />
+      )}
+      {activeTab === "payments" && (
+        <PaymentsTab branchId={branchId} canManage={canManage} />
+      )}
+      {activeTab === "defaulters" && (
+        <DefaultersTab branchId={branchId} canManage={canManage} />
+      )}
+      {activeTab === "reports" && (
+        <ReportsTab branchId={branchId} canViewReports={canViewReports} />
+      )}
     </div>
   );
 }
@@ -133,33 +181,6 @@ function Stat({
       <p className="mt-1.5 font-heading text-xl font-semibold text-foreground">
         {value}
       </p>
-    </div>
-  );
-}
-
-function ComingInNextPrompt({ label }: { label: FeesTabId }) {
-  const titles: Record<FeesTabId, string> = {
-    setup: "Setup",
-    vouchers: "Vouchers",
-    payments: "Payments",
-    defaulters: "Defaulters",
-    reports: "Reports",
-  };
-  return (
-    <div className="mt-2 rounded-2xl border border-dashed border-border-soft bg-card px-6 py-14 text-center">
-      <div className="mx-auto grid size-14 place-items-center rounded-full bg-primary-100 text-primary-700">
-        <Receipt className="size-6" />
-      </div>
-      <h2 className="mt-4 text-base font-semibold text-foreground">
-        {titles[label]}
-      </h2>
-      <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-        Voucher generation, payments, defaulter tracking, and reports land in
-        the next prompt (9b).
-      </p>
-      <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-primary-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-700">
-        Coming in 9b
-      </span>
     </div>
   );
 }
