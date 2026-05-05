@@ -26,6 +26,7 @@ import { feeTemplateRouter } from "./feeTemplate";
 import { ownerRouter } from "./owner";
 import { announcementRouter } from "./announcement";
 import { auditRouter } from "./audit";
+import { attendanceRouter } from "./attendance";
 import { feedbackRouter } from "./feedback";
 
 export const appRouter = router({
@@ -55,6 +56,7 @@ export const appRouter = router({
   owner: ownerRouter,
   announcement: announcementRouter,
   audit: auditRouter,
+  attendance: attendanceRouter,
   feedback: feedbackRouter,
 });
 

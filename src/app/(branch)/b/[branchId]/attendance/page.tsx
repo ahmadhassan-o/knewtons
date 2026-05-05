@@ -1,13 +1,29 @@
-import { CalendarCheck } from "lucide-react";
-import { ComingSoon } from "@/components/owner/coming-soon";
+// Attendance hub for a branch. Server vets view_attendance; the client
+// component owns tab state via the URL query string so a "Reports" link
+// from elsewhere can deep-link straight to that tab.
+import { gateBranchAccess } from "@/lib/branch-gate";
+import { hasPermission } from "@/lib/permissions";
+import { AttendanceHub } from "@/components/branch/attendance/attendance-hub";
 
-export default function BranchAttendancePage() {
+type Props = {
+  params: Promise<{ branchId: string }>;
+  searchParams: Promise<{ tab?: string }>;
+};
+
+export default async function BranchAttendancePage({
+  params,
+  searchParams,
+}: Props) {
+  const { branchId } = await params;
+  const { tab } = await searchParams;
+  const { role } = await gateBranchAccess(branchId, "view_attendance");
+
   return (
-    <ComingSoon
-      title="Attendance"
-      description="Daily section-wise attendance with WhatsApp absentee alerts to parents."
-      phase="Phase C"
-      icon={<CalendarCheck />}
+    <AttendanceHub
+      branchId={branchId}
+      initialTab={tab ?? "today"}
+      canMark={hasPermission(role, "manage_attendance")}
+      canManageDevices={hasPermission(role, "manage_branches")}
     />
   );
 }
