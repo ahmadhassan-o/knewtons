@@ -6,6 +6,7 @@ import * as React from "react";
 import { OwnerSidebar } from "./sidebar";
 import { OwnerHeader } from "./header";
 import { MobileNav } from "./mobile-nav";
+import { AnnouncementBanner } from "@/components/announcements/announcement-banner";
 import type { Role } from "@/lib/permissions";
 
 export function OwnerShell({
@@ -40,6 +41,7 @@ export function OwnerShell({
           membershipCount={membershipCount}
           onOpenMobileNav={() => setMobileOpen(true)}
         />
+        <AnnouncementBanner />
         <main className="flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8">{children}</main>
       </div>
     </div>

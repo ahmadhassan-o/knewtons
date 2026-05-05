@@ -21,6 +21,7 @@ import {
   HelpCircle,
   BarChart3,
   FileText,
+  Megaphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -52,6 +53,12 @@ const PRIMARY_NAV: NavItem[] = [
     label: "Fee templates",
     icon: FileText,
     permission: "manage_fees",
+  },
+  {
+    href: "/dashboard/announcements",
+    label: "Announcements",
+    icon: Megaphone,
+    permission: "manage_communications",
   },
   { href: "/settings/team", label: "Team", icon: Users, permission: "manage_team" },
   {
