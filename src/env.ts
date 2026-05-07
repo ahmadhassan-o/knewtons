@@ -12,6 +12,10 @@ const schema = z.object({
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().email().optional(),
   EMAIL_FROM_NAME: z.string().min(1).optional(),
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_FROM_NUMBER: z.string().optional(),
+  TWILIO_WHATSAPP_FROM: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -22,3 +26,12 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+// Twilio is optional; if creds aren't configured we fall back to a
+// console.log path. Surface the choice once at boot so deploy logs
+// make the mode obvious.
+if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN) {
+  console.warn(
+    "[knewton] Twilio creds missing — SMS / WhatsApp will console-log instead of sending.",
+  );
+}

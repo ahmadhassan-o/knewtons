@@ -30,6 +30,9 @@ import { attendanceRouter } from "./attendance";
 import { subjectRouter } from "./subject";
 import { examRouter } from "./exam";
 import { marksRouter } from "./marks";
+import { messageTemplateRouter } from "./messageTemplate";
+import { communicationRouter } from "./communication";
+import { notificationSettingsRouter } from "./notificationSettings";
 import { feedbackRouter } from "./feedback";
 
 export const appRouter = router({
@@ -63,6 +66,9 @@ export const appRouter = router({
   subject: subjectRouter,
   exam: examRouter,
   marks: marksRouter,
+  messageTemplate: messageTemplateRouter,
+  communication: communicationRouter,
+  notificationSettings: notificationSettingsRouter,
   feedback: feedbackRouter,
 });
 

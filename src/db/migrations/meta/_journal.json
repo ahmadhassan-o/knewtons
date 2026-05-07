@@ -106,6 +106,13 @@
       "when": 1777987260326,
       "tag": "0014_red_odin",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1778007860551,
+      "tag": "0015_steep_thaddeus_ross",
+      "breakpoints": true
     }
   ]
 }

@@ -27,6 +27,7 @@ import {
   inviteFirstTeamMemberSchema,
   type OnboardingStep,
 } from "@/lib/onboarding-schemas";
+import { seedSystemTemplates } from "@/lib/seed-templates";
 
 const generatePassword = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 16);
 
@@ -663,6 +664,16 @@ export const onboardingRouter = router({
         updatedAt: new Date(),
       })
       .where(eq(institutions.id, institutionId));
+
+    // Seed the system templates so the new tenant has working
+    // defaults the first time they open Communications. Idempotent
+    // and non-blocking — failure here shouldn't break the wizard.
+    try {
+      await seedSystemTemplates(institutionId, ctx.db);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error("[onboarding] seedSystemTemplates failed", e);
+    }
 
     return { institutionId };
   }),
