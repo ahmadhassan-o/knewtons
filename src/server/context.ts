@@ -16,6 +16,7 @@ import { headers } from "next/headers";
 import { eq, and, asc } from "drizzle-orm";
 import { db } from "@/db";
 import { auth } from "@/lib/auth";
+import { users } from "@/db/schema/auth";
 import { institutions } from "@/db/schema/institutions";
 import { branches } from "@/db/schema/branches";
 import { memberships } from "@/db/schema/memberships";
@@ -29,6 +30,58 @@ export async function createContext() {
 
   let currentInstitution: typeof institutions.$inferSelect | null = null;
   let currentMembership: typeof memberships.$inferSelect | null = null;
+
+  // Branch sign-in support. If the signed-in user is a branch service
+  // user (users.kind = 'branch'), there's no real memberships row to
+  // resolve against — we synthesize one with role='branch_admin'
+  // scoped to the linked branch. Detected once, used everywhere
+  // downstream so nothing else has to know about the branch session.
+  let isBranchSession = false;
+  let branchSessionBranchId: string | null = null;
+  if (session?.user) {
+    const [u] = await db
+      .select({ kind: users.kind })
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1);
+    if (u?.kind === "branch") {
+      isBranchSession = true;
+      const [b] = await db
+        .select()
+        .from(branches)
+        .where(eq(branches.loginUserId, session.user.id))
+        .limit(1);
+      if (b) {
+        branchSessionBranchId = b.id;
+        const [inst] = await db
+          .select()
+          .from(institutions)
+          .where(eq(institutions.id, b.institutionId))
+          .limit(1);
+        if (inst) {
+          currentInstitution = inst;
+          // Synthesised membership row. The id is deterministic from
+          // the branch id so callers that key off ctx.currentMembership.id
+          // get a stable value. Not persisted; lives only on the
+          // request.
+          const now = new Date();
+          currentMembership = {
+            id: `branch-session:${b.id}`,
+            userId: session.user.id,
+            institutionId: inst.id,
+            branchId: b.id,
+            role: "branch_admin",
+            isActive: true,
+            invitedAt: null,
+            invitedByUserId: null,
+            acceptedAt: null,
+            tempPasswordUsed: false,
+            createdAt: now,
+          } as unknown as typeof memberships.$inferSelect;
+        }
+      }
+    }
+  }
 
   if (tenantSlug) {
     const [row] = await db
@@ -103,6 +156,8 @@ export async function createContext() {
     currentInstitution,
     currentBranch,
     currentMembership,
+    isBranchSession,
+    branchSessionBranchId,
   };
 }
 

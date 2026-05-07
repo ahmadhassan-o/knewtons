@@ -9,6 +9,7 @@ import { subscriptionRouter } from "./subscription";
 import { onboardingRouter } from "./onboarding";
 import { adminRouter } from "./admin";
 import { authRouter } from "./auth";
+import { branchAuthRouter } from "./branchAuth";
 import { classRouter } from "./class";
 import { sectionRouter } from "./section";
 import { studentRouter } from "./student";
@@ -37,6 +38,7 @@ import { feedbackRouter } from "./feedback";
 
 export const appRouter = router({
   auth: authRouter,
+  branchAuth: branchAuthRouter,
   institution: institutionRouter,
   branch: branchRouter,
   team: teamRouter,

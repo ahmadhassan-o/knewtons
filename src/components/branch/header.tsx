@@ -17,6 +17,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -73,6 +74,7 @@ export function BranchHeader({
   // For other roles, this is null and the switcher is hidden.
   switcherBranches,
   isSuperUser,
+  isBranchSession = false,
   onOpenMobileNav,
 }: {
   institutionName: string;
@@ -81,16 +83,33 @@ export function BranchHeader({
   user: { name: string; email: string };
   switcherBranches: BranchSwitcherOption[] | null;
   isSuperUser: boolean;
+  isBranchSession?: boolean;
   onOpenMobileNav?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? "";
+  const recordBranchSignOut = trpc.branchAuth.recordSignOut.useMutation();
 
   async function handleSignOut() {
+    if (isBranchSession) {
+      // Best-effort audit row before the session goes away. Failure is
+      // non-fatal — the operator still needs to be signed out.
+      try {
+        await recordBranchSignOut.mutateAsync();
+      } catch {
+        // swallow
+      }
+    }
     await authClient.signOut();
-    router.push("/sign-in");
+    router.push(isBranchSession ? "/sign-in/branch" : "/sign-in");
     router.refresh();
   }
+
+  // Branch-session display — service users have synthetic name/email
+  // that look weird ("Main branch branch" / login@example.com). Replace
+  // with a clean "Branch admin" label and a pill identifying the branch.
+  const displayName = isBranchSession ? "Branch admin" : user.name;
+  const displaySecondary = isBranchSession ? branchName : user.email;
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border-soft bg-card px-4 sm:px-6">
@@ -141,14 +160,21 @@ export function BranchHeader({
               className="flex items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-primary-50"
             >
               <span className="grid size-8 place-items-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700">
-                {initialsOf(user.name)}
+                {isBranchSession ? <Building2 className="size-4" /> : initialsOf(user.name)}
               </span>
               <span className="hidden text-left lg:block">
-                <span className="block truncate text-sm font-medium leading-tight text-foreground">
-                  {user.name}
+                <span className="flex items-center gap-1.5">
+                  <span className="block truncate text-sm font-medium leading-tight text-foreground">
+                    {displayName}
+                  </span>
+                  {isBranchSession && (
+                    <span className="rounded bg-primary-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-primary-700">
+                      Branch
+                    </span>
+                  )}
                 </span>
                 <span className="block truncate text-xs leading-tight text-muted-foreground">
-                  {user.email}
+                  {displaySecondary}
                 </span>
               </span>
               <ChevronDown className="size-4 text-tertiary-foreground" />
@@ -156,15 +182,24 @@ export function BranchHeader({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel className="font-normal">
-              <div className="text-sm font-medium text-foreground">{user.name}</div>
-              <div className="truncate text-xs text-muted-foreground">{user.email}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-medium text-foreground">{displayName}</span>
+                {isBranchSession && (
+                  <span className="rounded bg-primary-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-primary-700">
+                    Branch
+                  </span>
+                )}
+              </div>
+              <div className="truncate text-xs text-muted-foreground">{displaySecondary}</div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/settings/profile">
-                <UserRound className="size-4" /> My profile
-              </Link>
-            </DropdownMenuItem>
+            {!isBranchSession && (
+              <DropdownMenuItem asChild>
+                <Link href="/settings/profile">
+                  <UserRound className="size-4" /> My profile
+                </Link>
+              </DropdownMenuItem>
+            )}
             {isSuperUser && (
               <DropdownMenuItem asChild>
                 <Link href="/dashboard">
@@ -172,7 +207,7 @@ export function BranchHeader({
                 </Link>
               </DropdownMenuItem>
             )}
-            <DropdownMenuSeparator />
+            {!isBranchSession && <DropdownMenuSeparator />}
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut className="size-4" /> Sign out
             </DropdownMenuItem>

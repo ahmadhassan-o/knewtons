@@ -9,6 +9,8 @@
 // so the answer is stable across requests for users that hold several.
 import { eq, and, asc } from "drizzle-orm";
 import { memberships } from "@/db/schema/memberships";
+import { branches } from "@/db/schema/branches";
+import { users } from "@/db/schema/auth";
 import type { db as DB } from "@/db";
 
 // Roles that operate on the institution-wide owner shell rather than a
@@ -22,6 +24,24 @@ export async function getDefaultLandingPath(
   isPlatformAdmin: boolean,
 ): Promise<string> {
   if (isPlatformAdmin) return "/admin";
+
+  // Branch service users: skip the membership lookup and resolve via
+  // branches.login_user_id. Bounces them to their branch shell so a
+  // branch admin who hits / or /sign-in lands in /b/<id>/dashboard.
+  const [u] = await database
+    .select({ kind: users.kind })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (u?.kind === "branch") {
+    const [b] = await database
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.loginUserId, userId))
+      .limit(1);
+    if (b) return `/b/${b.id}/dashboard`;
+    return "/sign-in/branch";
+  }
 
   const rows = await database
     .select({

@@ -17,6 +17,7 @@ export function BranchShell({
   user,
   switcherBranches,
   isSuperUser,
+  isBranchSession = false,
   children,
 }: {
   institutionName: string;
@@ -26,6 +27,7 @@ export function BranchShell({
   user: { name: string; email: string };
   switcherBranches: BranchSwitcherOption[] | null;
   isSuperUser: boolean;
+  isBranchSession?: boolean;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -54,6 +56,7 @@ export function BranchShell({
           user={user}
           switcherBranches={switcherBranches}
           isSuperUser={isSuperUser}
+          isBranchSession={isBranchSession}
           onOpenMobileNav={() => setMobileOpen(true)}
         />
         <AnnouncementBanner />

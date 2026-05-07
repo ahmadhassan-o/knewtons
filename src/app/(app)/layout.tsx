@@ -19,6 +19,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema/auth";
 import { institutions } from "@/db/schema/institutions";
+import { branches } from "@/db/schema/branches";
 import { memberships } from "@/db/schema/memberships";
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
@@ -33,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [userRow] = await db
     .select({
       isPlatformAdmin: users.isPlatformAdmin,
+      kind: users.kind,
       name: users.name,
       email: users.email,
     })
@@ -40,6 +42,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .where(eq(users.id, session.user.id))
     .limit(1);
   const isPlatformAdmin = !!userRow?.isPlatformAdmin;
+
+  // Branch service users never see the owner shell. Punt them to
+  // their own branch dashboard so a stale tab / URL paste can't reach
+  // /dashboard, /branches, /settings/team, etc.
+  if (userRow?.kind === "branch" && !isPlatformAdmin) {
+    const [home] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.loginUserId, session.user.id))
+      .limit(1);
+    if (home) redirect(`/b/${home.id}/dashboard`);
+    redirect("/sign-in/branch");
+  }
 
   // Read impersonation metadata directly from the session row — Better-Auth
   // doesn't surface our custom columns through getSession.

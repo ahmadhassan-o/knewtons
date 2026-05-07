@@ -38,9 +38,14 @@ function isoDays(daysFromNow: number): string {
 export function BranchAuditLogView({
   branchId,
   branchName,
+  backHref,
 }: {
   branchId: string;
   branchName: string;
+  // Optional. Owner-side mirror passes /branches/<id>/summary; branch-
+  // side mirror omits it because branch sessions can't visit owner
+  // routes.
+  backHref?: string;
 }) {
   const [fromDate, setFromDate] = React.useState<string>(isoDays(-7));
   const [toDate, setToDate] = React.useState<string>(isoDays(0));
@@ -106,14 +111,21 @@ export function BranchAuditLogView({
 
   return (
     <div>
-      <Link
-        href={`/branches/${branchId}/summary`}
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" /> Back to summary
-      </Link>
+      {backHref && (
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" /> Back
+        </Link>
+      )}
 
-      <header className="mt-3 flex flex-wrap items-end justify-between gap-3">
+      <header
+        className={cn(
+          "flex flex-wrap items-end justify-between gap-3",
+          backHref && "mt-3",
+        )}
+      >
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             Audit log

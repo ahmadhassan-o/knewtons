@@ -17,6 +17,7 @@ import {
   MessageSquare,
   BarChart3,
   Settings,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -63,6 +64,9 @@ const PRIMARY_NAV: NavItem[] = [
     permission: "manage_communications",
   },
   { segment: "/reports", label: "Reports", icon: BarChart3, permission: "view_reports" },
+  // Branch-scoped audit log. Visible to anyone in the branch — gating
+  // happens at the page level via gateBranchAccess.
+  { segment: "/audit", label: "Audit log", icon: ScrollText },
 ];
 
 const SECONDARY_NAV: NavItem[] = [

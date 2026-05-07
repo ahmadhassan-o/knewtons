@@ -54,6 +54,10 @@ export default async function BranchAuditPage({
   }
 
   return (
-    <BranchAuditLogView branchId={branchId} branchName={branch.name} />
+    <BranchAuditLogView
+      branchId={branchId}
+      branchName={branch.name}
+      backHref={`/branches/${branchId}/summary`}
+    />
   );
 }

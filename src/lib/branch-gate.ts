@@ -42,7 +42,7 @@ export async function gateBranchAccess(
   if (!branch) redirect("/dashboard?error=branch_not_found");
 
   const [userRow] = await db
-    .select({ isPlatformAdmin: users.isPlatformAdmin })
+    .select({ isPlatformAdmin: users.isPlatformAdmin, kind: users.kind })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
@@ -50,6 +50,38 @@ export async function gateBranchAccess(
   // Platform admins always pass — they may be debugging a tenant.
   if (userRow?.isPlatformAdmin) {
     return { userId: session.user.id, branch, role: "owner" };
+  }
+
+  // Branch service users: synthesize role='branch_admin' if (and only
+  // if) the session's branch is the one being accessed. Cross-branch
+  // access for a branch session is bounced back to its own dashboard.
+  if (userRow?.kind === "branch") {
+    const [own] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(
+        and(
+          eq(branches.loginUserId, session.user.id),
+          eq(branches.id, branchId),
+        ),
+      )
+      .limit(1);
+    if (!own) {
+      // The session belongs to a different branch — find that branch
+      // and bounce back so the operator can't access another branch's
+      // shell by URL fiddling.
+      const [home] = await db
+        .select({ id: branches.id })
+        .from(branches)
+        .where(eq(branches.loginUserId, session.user.id))
+        .limit(1);
+      if (home) redirect(`/b/${home.id}/dashboard`);
+      redirect("/sign-in/branch");
+    }
+    if (!hasPermission("branch_admin", required)) {
+      redirect(`/b/${branchId}/dashboard`);
+    }
+    return { userId: session.user.id, branch, role: "branch_admin" };
   }
 
   const [membership] = await db

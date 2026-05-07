@@ -29,6 +29,12 @@ const VERB_MAP: Record<string, string> = {
   template_deactivated: "template deactivated",
   template_cloned: "template cloned",
   fee_reminders_run: "fee reminders run",
+  signed_in: "signed in",
+  signed_out: "signed out",
+  signin_failed: "sign-in failed",
+  credentials_set: "login credentials set",
+  password_reset: "password reset",
+  login_toggled: "login toggled",
 };
 
 const DOMAIN_MAP: Record<string, string> = {

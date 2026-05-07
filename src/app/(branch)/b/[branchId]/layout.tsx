@@ -48,6 +48,7 @@ export default async function BranchLayout({
   const [userRow] = await db
     .select({
       isPlatformAdmin: users.isPlatformAdmin,
+      kind: users.kind,
       name: users.name,
       email: users.email,
     })
@@ -55,6 +56,7 @@ export default async function BranchLayout({
     .where(eq(users.id, session.user.id))
     .limit(1);
   const isPlatformAdmin = !!userRow?.isPlatformAdmin;
+  const isBranchSession = userRow?.kind === "branch";
 
   // Impersonation metadata — same lookup as the (app) layout. Used to show
   // the amber banner so admins know they're in degraded mode.
@@ -133,6 +135,52 @@ export default async function BranchLayout({
   }
 
   if (!institution.onboardingCompletedAt) redirect("/onboarding");
+
+  // Branch sign-in path. The session belongs to a service user
+  // (users.kind = 'branch') auto-minted when the owner set
+  // credentials. Service users have no memberships row — we synthesize
+  // role='branch_admin' if the linked branch matches the URL, and
+  // bounce to their own branch if they tried to URL-paste another's.
+  if (isBranchSession) {
+    const [own] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.loginUserId, session.user.id))
+      .limit(1);
+    if (!own) redirect("/sign-in/branch");
+    if (own.id !== branchId) redirect(`/b/${own.id}/dashboard`);
+    if (!branch.loginEnabled) redirect("/sign-in/branch");
+
+    const state = await getSubscriptionState(db, institution.id);
+    redirectIfBlocked(state);
+
+    return (
+      <>
+        {impersonation && (
+          <ImpersonationBanner
+            institutionId={impersonation.institutionId}
+            institutionName={impersonation.institutionName}
+          />
+        )}
+        <BranchShell
+          institutionName={institution.name}
+          branchName={branch.name}
+          branchId={branch.id}
+          role={"branch_admin" as Role}
+          user={{
+            name: "Branch admin",
+            email: userRow?.email ?? session.user.email,
+          }}
+          switcherBranches={null}
+          isSuperUser={false}
+          isBranchSession
+        >
+          {children}
+        </BranchShell>
+        <FeedbackButton />
+      </>
+    );
+  }
 
   // Find an active membership for this user that grants access to this
   // branch. Either:
