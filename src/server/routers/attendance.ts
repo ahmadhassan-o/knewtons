@@ -34,6 +34,7 @@ import {
 import { hashApiKey, generateApiKey } from "@/lib/api-key";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
+import { fireAbsenceAlerts } from "@/lib/absence-alert-trigger";
 
 const STATUS_VALUES = [
   "present",
@@ -432,6 +433,15 @@ export const attendanceRouter = router({
         entityType: "attendance_session",
         entityId: input.sessionId,
         branchId: found.session.branchId,
+      });
+
+      // Fan absence alerts to primary guardians of absent students.
+      // Non-blocking — failure here doesn't undo the lock.
+      void fireAbsenceAlerts({
+        db: ctx.db,
+        institutionId: ctx.currentInstitution.id,
+        branchId: found.session.branchId,
+        sessionId: input.sessionId,
       });
 
       return updated;

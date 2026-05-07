@@ -24,6 +24,7 @@ import {
   computeSectionPositions,
 } from "@/lib/exam-helpers";
 import { logAction } from "@/lib/audit";
+import { fireResultPublishedAlerts } from "@/lib/result-published-trigger";
 
 const examTypeSchema = z.enum([
   "annual",
@@ -706,6 +707,28 @@ export const examRouter = router({
         branchId: found.exam.branchId,
         details: { studentCount: studentRows.length },
       });
+
+      // Fan result-published SMS / WhatsApp out to primary guardians.
+      // Awaited so the audit log captures the count, but failures are
+      // swallowed inside the helper so a comms hiccup doesn't undo the
+      // publish.
+      const fanout = await fireResultPublishedAlerts({
+        db: ctx.db,
+        institutionId: ctx.currentInstitution.id,
+        branchId: found.exam.branchId,
+        examId: found.exam.id,
+      });
+      if (fanout.attempted > 0) {
+        await logAction({
+          ctx,
+          action: "communication.bulk_sent_results",
+          entityType: "exam",
+          entityId: found.exam.id,
+          entityLabel: found.exam.name,
+          branchId: found.exam.branchId,
+          details: fanout,
+        });
+      }
 
       return updated;
     }),

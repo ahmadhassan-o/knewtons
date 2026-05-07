@@ -19,6 +19,7 @@ import {
 } from "@/db/schema/people";
 import { memberships } from "@/db/schema/memberships";
 import { requirePermission, type Role } from "@/lib/permissions";
+import { fireWelcomeTrigger } from "@/lib/welcome-trigger";
 import {
   generateGRNumber,
   nextRollNumber,
@@ -466,6 +467,13 @@ export const admissionRouter = router({
           .where(eq(admissionInquiries.id, input.inquiryId));
 
         return { student: studentRow };
+      });
+
+      void fireWelcomeTrigger({
+        db: ctx.db,
+        institutionId: ctx.currentInstitution.id,
+        branchId: result.student.branchId,
+        studentId: result.student.id,
       });
 
       return result;

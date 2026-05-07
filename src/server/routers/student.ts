@@ -24,6 +24,7 @@ import {
 } from "@/db/schema/people";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
+import { fireWelcomeTrigger } from "@/lib/welcome-trigger";
 import {
   detectSiblings,
   generateGRNumber,
@@ -473,6 +474,15 @@ export const studentRouter = router({
         entityId: result.id,
         entityLabel: `${result.firstName} ${result.lastName}`,
         branchId: result.branchId,
+      });
+
+      // Welcome message — non-blocking. Read settings inside the helper
+      // so a missing notification_settings row never breaks admission.
+      void fireWelcomeTrigger({
+        db: ctx.db,
+        institutionId: ctx.currentInstitution.id,
+        branchId: result.branchId,
+        studentId: result.id,
       });
 
       return result;
