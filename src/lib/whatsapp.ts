@@ -1,8 +1,13 @@
 // Twilio WhatsApp helper. Same client + console-fallback shape as
 // sms.ts; the only difference is the `whatsapp:` prefix on both `from`
 // and `to` numbers.
+//
+// estimateWhatsAppCost lives in `sms-cost.ts` so the browser can
+// import it without pulling Twilio's Node-only deps.
 import twilio from "twilio";
 import { env } from "@/env";
+
+export { estimateWhatsAppCost } from "./sms-cost";
 
 export type SendWhatsAppInput = { to: string; body: string };
 export type SendWhatsAppResult = {
@@ -48,10 +53,3 @@ export async function sendWhatsApp(
   }
 }
 
-// Twilio's PK WhatsApp business pricing in 2026 hovers around USD 0.005
-// per service conversation, ~Rs 1.4 at current rates. Round to Rs 1
-// for the UI estimate — within ballpark and rounds favourably for
-// admins comparing channels.
-export function estimateWhatsAppCost(): number {
-  return 1;
-}

@@ -1,13 +1,27 @@
-import { MessageSquare } from "lucide-react";
-import { ComingSoon } from "@/components/owner/coming-soon";
+// Communications hub for a branch. Tabs are URL-driven so external
+// links (e.g. from the dashboard "send a message" CTA) can deep-link.
+import { gateBranchAccess } from "@/lib/branch-gate";
+import { hasPermission } from "@/lib/permissions";
+import { CommunicationsHub } from "@/components/branch/communications/communications-hub";
 
-export default function BranchCommunicationsPage() {
+type Props = {
+  params: Promise<{ branchId: string }>;
+  searchParams: Promise<{ tab?: string }>;
+};
+
+export default async function BranchCommunicationsPage({
+  params,
+  searchParams,
+}: Props) {
+  const { branchId } = await params;
+  const { tab } = await searchParams;
+  const { role } = await gateBranchAccess(branchId, "manage_communications");
+
   return (
-    <ComingSoon
-      title="Communications"
-      description="Auto fee reminders, attendance alerts, and exam result notifications over SMS and WhatsApp."
-      phase="Phase E"
-      icon={<MessageSquare />}
+    <CommunicationsHub
+      branchId={branchId}
+      initialTab={tab ?? "send"}
+      canManage={hasPermission(role, "manage_communications")}
     />
   );
 }
