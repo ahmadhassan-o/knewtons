@@ -15,57 +15,21 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import {
+  formatAuditAction,
+  AUDIT_ROLE_LABELS,
+  prettyJsonOrRaw,
+} from "@/lib/audit-format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const PAGE_SIZE = 50;
-const ROLE_LABELS: Record<string, string> = {
-  owner: "Owner",
-  branch_admin: "Branch admin",
-  accountant: "Accountant",
-  receptionist: "Receptionist",
-  academic_coordinator: "Academic",
-  teacher: "Teacher",
-  class_teacher: "Class teacher",
-  hr: "HR",
-};
 
 function isoDays(daysFromNow: number): string {
   const d = new Date();
   d.setDate(d.getDate() + daysFromNow);
   return d.toISOString().slice(0, 10);
-}
-
-function actionLabel(action: string): string {
-  const [domain, verb] = action.split(".");
-  if (!verb) return action;
-  const verbMap: Record<string, string> = {
-    created: "created",
-    updated: "updated",
-    transferred: "transferred",
-    withdrawn: "withdrawn",
-    cancelled: "cancelled",
-    generated: "generated",
-    recorded: "recorded",
-    reversed: "reversed",
-    invited: "invited",
-    removed: "removed",
-    applied: "applied",
-    status_changed: "status changed",
-  };
-  const domainMap: Record<string, string> = {
-    student: "Student",
-    staff: "Staff",
-    voucher: "Voucher",
-    voucher_batch: "Voucher batch",
-    payment: "Payment",
-    branch: "Branch",
-    team: "Team member",
-    feeTemplate: "Fee template",
-    announcement: "Announcement",
-  };
-  return `${domainMap[domain] ?? domain} ${verbMap[verb] ?? verb}`;
 }
 
 export function AuditLogView() {
@@ -220,7 +184,7 @@ export function AuditLogView() {
             <option value="">All</option>
             {filters.data?.actions.map((a) => (
               <option key={a} value={a}>
-                {actionLabel(a)}
+                {formatAuditAction(a)}
               </option>
             ))}
           </select>
@@ -288,16 +252,25 @@ export function AuditLogView() {
                             </span>
                             {row.userRole && (
                               <span className="mt-0.5 inline-flex w-fit rounded-full bg-background-subtle px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                                {ROLE_LABELS[row.userRole] ?? row.userRole}
+                                {AUDIT_ROLE_LABELS[row.userRole] ?? row.userRole}
                               </span>
                             )}
                           </div>
                         </td>
                         <td className="px-3 py-3 align-top text-foreground">
-                          {actionLabel(row.action)}
+                          {formatAuditAction(row.action)}
                         </td>
                         <td className="px-3 py-3 align-top text-muted-foreground">
-                          {row.branchName ?? "Institution-wide"}
+                          {row.branchName && row.branchId ? (
+                            <Link
+                              href={`/branches/${row.branchId}/audit`}
+                              className="text-primary-700 hover:underline"
+                            >
+                              {row.branchName}
+                            </Link>
+                          ) : (
+                            "Institution-wide"
+                          )}
                         </td>
                         <td className="px-3 py-3 align-top">
                           {row.entityLabel ? (
@@ -347,7 +320,7 @@ export function AuditLogView() {
                         <tr className="border-b border-border-soft bg-background-subtle/40">
                           <td colSpan={6} className="px-5 py-3">
                             <pre className="overflow-x-auto whitespace-pre-wrap rounded bg-background-subtle p-3 text-[11px] text-foreground">
-                              {prettyJson(row.detailsJson)}
+                              {prettyJsonOrRaw(row.detailsJson)}
                             </pre>
                           </td>
                         </tr>
@@ -391,14 +364,6 @@ export function AuditLogView() {
       </section>
     </div>
   );
-}
-
-function prettyJson(s: string): string {
-  try {
-    return JSON.stringify(JSON.parse(s), null, 2);
-  } catch {
-    return s;
-  }
 }
 
 // Visual hint for the cn import on builds where Tailwind purge is loose.

@@ -24,6 +24,7 @@ import {
   Pencil,
   MoreVertical,
   History,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPKR } from "@/lib/format";
@@ -110,6 +111,11 @@ export function BranchSummary({ branch, stats }: BranchSummaryProps) {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button asChild variant="ghost" size="sm">
+            <Link href={`/branches/${branch.id}/audit`}>
+              <ScrollText className="size-4" /> Audit log
+            </Link>
+          </Button>
           <Button asChild variant="ghost" size="sm">
             <Link href={`/settings/branches?focus=${branch.id}`}>
               <Pencil className="size-4" /> Edit branch
