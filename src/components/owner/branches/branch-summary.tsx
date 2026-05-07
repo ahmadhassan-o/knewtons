@@ -23,7 +23,6 @@ import {
   ShieldOff,
   Pencil,
   MoreVertical,
-  History,
   ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -35,6 +34,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { RecentActivityCard } from "@/components/branch/summary/recent-activity-card";
 
 export type BranchSummaryProps = {
   branch: {
@@ -212,13 +212,7 @@ export function BranchSummary({ branch, stats }: BranchSummaryProps) {
           footer="Branch admins manage classes"
         />
 
-        <SummaryCard
-          icon={<History className="size-5" />}
-          title="Recent activity"
-          rows={[]}
-          emptyMessage="Audit log coming with Phase F"
-          footer="Read-only feed"
-        />
+        <RecentActivityCard branchId={branch.id} />
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
