@@ -28,6 +28,18 @@ export const branches = pgTable("branches", {
   headUserId: text("head_user_id").references(() => users.id, {
     onDelete: "set null",
   }),
+  // Branch sign-in plumbing. login_user_id points at a service user
+  // (users.kind = 'branch') whose Better-Auth account row carries the
+  // hashed password. Null until the owner sets credentials.
+  loginUserId: text("login_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  // Soft toggle for branch sign-in. The credential check refuses to
+  // mint a session when this is false even if the password matches.
+  loginEnabled: boolean("login_enabled").notNull().default(true),
+  // Last successful branch sign-in. Updated by the sign-in route after
+  // Better-Auth returns success.
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

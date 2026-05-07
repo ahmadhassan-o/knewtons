@@ -5,11 +5,12 @@
 // hold manage_branches in the current matrix.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, count, eq, ne } from "drizzle-orm";
+import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { hashPassword } from "better-auth/crypto";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { memberships } from "@/db/schema/memberships";
-import { users } from "@/db/schema/auth";
+import { users, accounts } from "@/db/schema/auth";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
 
@@ -66,6 +67,128 @@ async function getBranchInTenant(
     .where(and(eq(branches.id, branchId), eq(branches.institutionId, institutionId)))
     .limit(1);
   return row ?? null;
+}
+
+// Mints / updates the branch service-user + Better-Auth credential
+// account row. Branch sign-in resolves through the standard
+// authClient.signIn.email flow against this user; the human-side team
+// list filters out users.kind='branch' so it stays invisible.
+async function upsertBranchServiceUser(
+  database: typeof import("@/db").db,
+  branch: { id: string; name: string; loginUserId: string | null },
+  email: string,
+  password: string,
+): Promise<{ userId: string; isNew: boolean }> {
+  const normalisedEmail = email.trim().toLowerCase();
+  const hashed = await hashPassword(password);
+
+  // Existing service user: rotate the password + sync email.
+  if (branch.loginUserId) {
+    const [existing] = await database
+      .select({
+        id: users.id,
+        kind: users.kind,
+        email: users.email,
+      })
+      .from(users)
+      .where(eq(users.id, branch.loginUserId))
+      .limit(1);
+    if (existing) {
+      // Refuse to clobber a real user — defensive, shouldn't happen.
+      if (existing.kind !== "branch") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Branch login_user_id points at a non-branch user.",
+        });
+      }
+      // If the email is changing, make sure no other user owns it.
+      if (existing.email !== normalisedEmail) {
+        const [conflict] = await database
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.email, normalisedEmail))
+          .limit(1);
+        if (conflict && conflict.id !== existing.id) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Another account already uses this email.",
+          });
+        }
+        await database
+          .update(users)
+          .set({
+            email: normalisedEmail,
+            name: `${branch.name} branch`,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, existing.id));
+      }
+      // Replace the password on the credential account row.
+      const [acct] = await database
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(
+          and(
+            eq(accounts.userId, existing.id),
+            eq(accounts.providerId, "credential"),
+          ),
+        )
+        .limit(1);
+      if (acct) {
+        await database
+          .update(accounts)
+          .set({ password: hashed, updatedAt: new Date() })
+          .where(eq(accounts.id, acct.id));
+      } else {
+        await database.insert(accounts).values({
+          userId: existing.id,
+          accountId: existing.id,
+          providerId: "credential",
+          password: hashed,
+        });
+      }
+      return { userId: existing.id, isNew: false };
+    }
+  }
+
+  // No service user yet — refuse if the email is already taken by a
+  // human user.
+  const [conflict] = await database
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, normalisedEmail))
+    .limit(1);
+  if (conflict) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Another account already uses this email.",
+    });
+  }
+
+  const [created] = await database
+    .insert(users)
+    .values({
+      email: normalisedEmail,
+      name: `${branch.name} branch`,
+      kind: "branch",
+      emailVerified: true,
+    })
+    .returning();
+  if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+  await database.insert(accounts).values({
+    userId: created.id,
+    accountId: created.id,
+    providerId: "credential",
+    password: hashed,
+  });
+
+  await database
+    .update(branches)
+    .set({ loginUserId: created.id, updatedAt: new Date() })
+    .where(eq(branches.id, branch.id));
+
+  return { userId: created.id, isNew: true };
 }
 
 async function ensureMember(
@@ -134,6 +257,10 @@ export const branchRouter = router({
         phone: z.string().trim().max(40).optional().or(z.literal("")),
         email: z.string().email().optional().or(z.literal("")),
         headUserId: z.string().min(1).nullable().optional(),
+        // Optional sign-in credentials. Both must be present together
+        // for a service user to be minted; either alone is rejected.
+        loginEmail: z.string().email().optional(),
+        loginPassword: z.string().min(8).max(200).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -141,6 +268,17 @@ export const branchRouter = router({
 
       if (input.headUserId) {
         await ensureMember(ctx.db, ctx.currentInstitution.id, input.headUserId);
+      }
+
+      if (
+        (input.loginEmail && !input.loginPassword) ||
+        (!input.loginEmail && input.loginPassword)
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Provide both branch login email and password, or neither.",
+        });
       }
 
       const code = input.code
@@ -165,6 +303,27 @@ export const branchRouter = router({
           isActive: true,
         })
         .returning();
+      if (created && input.loginEmail && input.loginPassword) {
+        await upsertBranchServiceUser(
+          ctx.db,
+          {
+            id: created.id,
+            name: created.name,
+            loginUserId: null,
+          },
+          input.loginEmail,
+          input.loginPassword,
+        );
+        await logAction({
+          ctx,
+          action: "branch.credentials_set",
+          entityType: "branch",
+          entityId: created.id,
+          entityLabel: created.name,
+          branchId: created.id,
+          details: { email: input.loginEmail.toLowerCase() },
+        });
+      }
       if (created) {
         await logAction({
           ctx,
@@ -322,4 +481,166 @@ export const branchRouter = router({
         .returning();
       return updated;
     }),
+
+  // -- Branch sign-in credentials --
+  // Reads the linked service user's email + login_enabled flag without
+  // ever exposing the hashed password. Returns null when no credentials
+  // have been set yet.
+  getLoginInfo: tenantProcedure
+    .input(z.object({ branchId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      const branch = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!branch.loginUserId) {
+        return {
+          loginEnabled: branch.loginEnabled,
+          email: null as string | null,
+          lastLoginAt: branch.lastLoginAt,
+          isSet: false,
+        };
+      }
+      const [user] = await ctx.db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, branch.loginUserId))
+        .limit(1);
+      return {
+        loginEnabled: branch.loginEnabled,
+        email: user?.email ?? null,
+        lastLoginAt: branch.lastLoginAt,
+        isSet: !!user?.email,
+      };
+    }),
+
+  setLoginCredentials: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        email: z.string().email(),
+        password: z.string().min(8).max(200),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      const branch = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const result = await upsertBranchServiceUser(
+        ctx.db,
+        {
+          id: branch.id,
+          name: branch.name,
+          loginUserId: branch.loginUserId,
+        },
+        input.email,
+        input.password,
+      );
+
+      await logAction({
+        ctx,
+        action: "branch.credentials_set",
+        entityType: "branch",
+        entityId: branch.id,
+        entityLabel: branch.name,
+        branchId: branch.id,
+        details: {
+          email: input.email.toLowerCase(),
+          isNew: result.isNew,
+        },
+      });
+      return { ok: true };
+    }),
+
+  resetLoginPassword: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        newPassword: z.string().min(8).max(200),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      const branch = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!branch.loginUserId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Set login credentials first.",
+        });
+      }
+      const [user] = await ctx.db
+        .select({ id: users.id, email: users.email })
+        .from(users)
+        .where(eq(users.id, branch.loginUserId))
+        .limit(1);
+      if (!user) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Branch service user is missing.",
+        });
+      }
+      await upsertBranchServiceUser(
+        ctx.db,
+        { id: branch.id, name: branch.name, loginUserId: branch.loginUserId },
+        user.email,
+        input.newPassword,
+      );
+      await logAction({
+        ctx,
+        action: "branch.password_reset",
+        entityType: "branch",
+        entityId: branch.id,
+        entityLabel: branch.name,
+        branchId: branch.id,
+      });
+      return { ok: true };
+    }),
+
+  toggleLogin: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        enabled: z.boolean(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      const branch = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
+      const [updated] = await ctx.db
+        .update(branches)
+        .set({ loginEnabled: input.enabled, updatedAt: new Date() })
+        .where(eq(branches.id, branch.id))
+        .returning();
+      await logAction({
+        ctx,
+        action: "branch.login_toggled",
+        entityType: "branch",
+        entityId: branch.id,
+        entityLabel: branch.name,
+        branchId: branch.id,
+        details: { enabled: input.enabled },
+      });
+      return updated;
+    }),
 });
+
+// Suppress unused-import lint for sql when the helper isn't referenced.
+void sql;

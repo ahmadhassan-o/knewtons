@@ -12,6 +12,14 @@ export const users = pgTable("users", {
   image: text("image"),
   cnic: text("cnic"),
   isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
+  // Discriminator. 'human' = a real Knewtons user (owners, branch admins,
+  // staff). 'branch' = a service user auto-minted when an owner sets
+  // login credentials for a branch — the branch signs in as this user
+  // through the standard Better-Auth flow but the user is invisible to
+  // the team UI. The tenant-context resolver synthesizes a virtual
+  // membership for branch users with role='branch_admin' scoped to the
+  // linked branch.
+  kind: text("kind").notNull().default("human"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

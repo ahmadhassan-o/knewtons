@@ -35,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { RecentActivityCard } from "@/components/branch/summary/recent-activity-card";
+import { BranchLoginCard } from "./branch-login-card";
 
 export type BranchSummaryProps = {
   branch: {
@@ -213,6 +214,8 @@ export function BranchSummary({ branch, stats }: BranchSummaryProps) {
         />
 
         <RecentActivityCard branchId={branch.id} />
+
+        <BranchLoginCard branchId={branch.id} />
       </div>
 
       <p className="text-center text-xs text-muted-foreground">

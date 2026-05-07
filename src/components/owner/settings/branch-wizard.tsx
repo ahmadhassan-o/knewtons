@@ -62,14 +62,23 @@ const codeSchema = z
   .regex(/^[A-Z0-9]+$/, "Uppercase letters and digits only")
   .or(z.literal(""));
 
-const branchInfoSchema = z.object({
-  name: z.string().trim().min(2, "Name is required").max(80),
-  code: codeSchema,
-  address: z.string().trim().min(2, "Address is required").max(500),
-  phone: z.string().trim().max(40).optional().or(z.literal("")),
-  email: z.string().email("Enter a valid email").optional().or(z.literal("")),
-  headUserId: z.string().nullable().optional(),
-});
+const branchInfoSchema = z
+  .object({
+    name: z.string().trim().min(2, "Name is required").max(80),
+    code: codeSchema,
+    address: z.string().trim().min(2, "Address is required").max(500),
+    phone: z.string().trim().max(40).optional().or(z.literal("")),
+    email: z.string().email("Enter a valid email").optional().or(z.literal("")),
+    headUserId: z.string().nullable().optional(),
+    loginEmail: z
+      .string()
+      .email("Enter a valid email for branch sign-in")
+      .min(1, "Branch sign-in email is required"),
+    loginPassword: z
+      .string()
+      .min(8, "At least 8 characters")
+      .max(200),
+  });
 type BranchInfoValues = z.infer<typeof branchInfoSchema>;
 
 function deriveCode(name: string): string {
@@ -260,6 +269,8 @@ function Step1BranchInfo({
       phone: "",
       email: "",
       headUserId: null,
+      loginEmail: "",
+      loginPassword: "",
     },
   });
 
@@ -276,6 +287,8 @@ function Step1BranchInfo({
         phone: values.phone || undefined,
         email: values.email || undefined,
         headUserId: values.headUserId ?? null,
+        loginEmail: values.loginEmail,
+        loginPassword: values.loginPassword,
       });
       toast.success("Branch added.");
       onCreated({
@@ -357,6 +370,41 @@ function Step1BranchInfo({
               placeholder="branch@example.com"
             />
           </Field>
+        </div>
+
+        <div className="rounded-lg border border-border-soft bg-background-subtle/50 p-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            Branch sign-in
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            The branch admin uses these to sign in at{" "}
+            <span className="font-mono text-foreground">/sign-in/branch</span>.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field
+              label="Login email"
+              error={form.formState.errors.loginEmail?.message}
+            >
+              <Input
+                type="email"
+                {...form.register("loginEmail")}
+                placeholder="head-office@abcschool.com"
+                autoComplete="off"
+              />
+            </Field>
+            <Field
+              label="Login password"
+              hint="At least 8 characters"
+              error={form.formState.errors.loginPassword?.message}
+            >
+              <Input
+                type="password"
+                {...form.register("loginPassword")}
+                placeholder="••••••••"
+                autoComplete="new-password"
+              />
+            </Field>
+          </div>
         </div>
 
         <Field label="Head" hint="Optional">
