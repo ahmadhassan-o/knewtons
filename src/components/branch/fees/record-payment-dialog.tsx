@@ -84,12 +84,17 @@ export function RecordPaymentDialog({
   open,
   onOpenChange,
   voucherId,
+  installmentId,
   outstanding,
   onRecorded,
 }: {
   open: boolean;
   onOpenChange: (next: boolean) => void;
   voucherId: string;
+  // When supplied, the payment is applied against this specific
+  // installment row instead of the parent voucher. Required for
+  // college installment-plan vouchers.
+  installmentId?: string;
   outstanding: number;
   onRecorded?: () => void | Promise<void>;
 }) {
@@ -128,6 +133,7 @@ export function RecordPaymentDialog({
     try {
       await record.mutateAsync({
         voucherId,
+        installmentId: installmentId ?? undefined,
         amount: Number(values.amount),
         paymentDate: new Date(String(values.paymentDate)),
         method: values.method,

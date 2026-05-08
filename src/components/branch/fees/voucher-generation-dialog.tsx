@@ -31,6 +31,7 @@ import { Field } from "@/components/onboarding/field";
 
 type Scope = "all" | "class" | "section" | "student";
 type Step = "scope" | "preview" | "result";
+type PlanType = "full" | "monthly" | "quarterly" | "custom";
 
 type PreviewRow = {
   student: {
@@ -45,6 +46,8 @@ type PreviewRow = {
   totals: { total: number; concession: number; fine: number; payable: number };
   notes: string[];
 };
+
+type CustomRow = { dueDate: string; amount: string };
 
 function defaultIssueDate(): string {
   const d = new Date();
@@ -93,6 +96,8 @@ export function VoucherGenerationDialog({
   const previewMutation = trpc.voucher.previewGeneration.useMutation();
   const generateMutation = trpc.voucher.generate.useMutation();
   const classesQuery = trpc.class.listForBranch.useQuery({ branchId });
+  const branchQuery = trpc.branch.get.useQuery({ id: branchId });
+  const isCollege = branchQuery.data?.type === "college";
 
   const [step, setStep] = React.useState<Step>("scope");
   const [cycle, setCycle] = React.useState<string>(defaultCycle());
@@ -103,6 +108,12 @@ export function VoucherGenerationDialog({
   const [sectionId, setSectionId] = React.useState("");
   const [studentSearch, setStudentSearch] = React.useState("");
   const [studentId, setStudentId] = React.useState("");
+  const [planType, setPlanType] = React.useState<PlanType>("full");
+  const [installmentCount, setInstallmentCount] = React.useState<number>(6);
+  const [customRows, setCustomRows] = React.useState<CustomRow[]>([
+    { dueDate: defaultIssueDate(), amount: "" },
+    { dueDate: defaultIssueDate(), amount: "" },
+  ]);
   const [previewRows, setPreviewRows] = React.useState<PreviewRow[]>([]);
   const [excluded, setExcluded] = React.useState<Set<string>>(new Set());
   const [result, setResult] = React.useState<{
@@ -130,6 +141,12 @@ export function VoucherGenerationDialog({
     setSectionId("");
     setStudentSearch("");
     setStudentId("");
+    setPlanType("full");
+    setInstallmentCount(6);
+    setCustomRows([
+      { dueDate: defaultIssueDate(), amount: "" },
+      { dueDate: defaultIssueDate(), amount: "" },
+    ]);
     setPreviewRows([]);
     setExcluded(new Set());
     setResult(null);
@@ -189,6 +206,29 @@ export function VoucherGenerationDialog({
         toast.error("Pick at least one student to generate.");
         return;
       }
+
+      // Plan-specific payload validation. The server re-validates,
+      // but failing fast here is cheaper and gives clearer errors.
+      let customSchedulePayload: { dueDate: Date; amount: number }[] | undefined;
+      if (planType === "custom") {
+        const rows = customRows.map((r) => ({
+          dueDate: new Date(r.dueDate),
+          amount: Number(r.amount),
+        }));
+        if (rows.some((r) => !r.amount || !Number.isFinite(r.amount))) {
+          toast.error("Every custom installment needs a positive amount.");
+          return;
+        }
+        if (rows.some((r) => Number.isNaN(r.dueDate.getTime()))) {
+          toast.error("Every custom installment needs a valid due date.");
+          return;
+        }
+        // Sum check is best-effort here — we don't know the per-student
+        // payable yet (each row has its own discount). Server enforces
+        // exact-equal on each voucher.
+        customSchedulePayload = rows;
+      }
+
       const res = await generateMutation.mutateAsync({
         branchId,
         cycle,
@@ -199,6 +239,14 @@ export function VoucherGenerationDialog({
         sectionId: scope === "section" ? sectionId : undefined,
         studentId: scope === "student" ? studentId : undefined,
         includeStudentIds,
+        planType,
+        totalInstallments:
+          planType === "custom"
+            ? customRows.length
+            : planType === "full"
+              ? 1
+              : installmentCount,
+        customSchedule: customSchedulePayload,
         confirm: true,
       });
       setResult(res);
@@ -209,6 +257,22 @@ export function VoucherGenerationDialog({
       toast.error(e instanceof Error ? e.message : "Generation failed");
     }
   }
+
+  // Live preview of monthly/quarterly installment due dates as the
+  // user adjusts cycle/issue/count. Pure UI maths — server is the
+  // source of truth on submit.
+  const installmentDatesPreview = React.useMemo(() => {
+    if (!isCollege || planType === "full" || planType === "custom") return [];
+    const step = planType === "quarterly" ? 3 : 1;
+    const start = new Date(issueDate);
+    const out: { no: number; date: Date }[] = [];
+    for (let i = 0; i < installmentCount; i++) {
+      const d = new Date(start);
+      d.setMonth(d.getMonth() + step * i);
+      out.push({ no: i + 1, date: d });
+    }
+    return out;
+  }, [isCollege, planType, installmentCount, issueDate]);
 
   const includedRows = previewRows.filter((r) => !excluded.has(r.student.id));
   const totalSum = includedRows.reduce((sum, r) => sum + r.totals.total, 0);
@@ -331,6 +395,147 @@ export function VoucherGenerationDialog({
                       ))}
                     </select>
                   </Field>
+                )}
+              </div>
+            )}
+
+            {isCollege && (
+              <div className="rounded-xl border border-info/20 bg-info-bg/30 p-3">
+                <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-info-fg">
+                  College plan
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Pick how this voucher should be paid. Schools always use a
+                  single payable voucher; colleges can split into installments.
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {(
+                    [
+                      { v: "full", label: "Full pay" },
+                      { v: "monthly", label: "Monthly" },
+                      { v: "quarterly", label: "Quarterly" },
+                      { v: "custom", label: "Custom" },
+                    ] as const
+                  ).map((o) => (
+                    <button
+                      key={o.v}
+                      type="button"
+                      onClick={() => setPlanType(o.v)}
+                      className={cn(
+                        "rounded-lg border px-3 py-2 text-sm font-medium transition",
+                        planType === o.v
+                          ? "border-primary-600 bg-primary-50 text-primary-700"
+                          : "border-border-soft bg-card text-muted-foreground hover:border-primary-200",
+                      )}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+
+                {(planType === "monthly" || planType === "quarterly") && (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <Field label="Number of installments">
+                      <Input
+                        type="number"
+                        min={2}
+                        max={24}
+                        value={installmentCount}
+                        onChange={(e) =>
+                          setInstallmentCount(
+                            Math.max(
+                              2,
+                              Math.min(24, Number(e.target.value) || 2),
+                            ),
+                          )
+                        }
+                      />
+                    </Field>
+                    <div className="rounded-lg border border-border-soft bg-card p-2 text-[11px]">
+                      <p className="font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                        Due dates preview
+                      </p>
+                      <ul className="mt-1 grid grid-cols-3 gap-1 text-muted-foreground">
+                        {installmentDatesPreview.slice(0, 6).map((d) => (
+                          <li key={d.no} className="truncate">
+                            #{d.no} · {format(d.date, "MMM d")}
+                          </li>
+                        ))}
+                        {installmentDatesPreview.length > 6 && (
+                          <li className="text-tertiary-foreground">
+                            +{installmentDatesPreview.length - 6} more
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+
+                {planType === "custom" && (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-[11px] text-muted-foreground">
+                      Sum across rows must equal each voucher&apos;s payable
+                      amount. Server validates per-student.
+                    </p>
+                    <ul className="grid gap-1.5">
+                      {customRows.map((r, i) => (
+                        <li
+                          key={i}
+                          className="grid grid-cols-[80px_1fr_1fr_auto] items-center gap-1.5"
+                        >
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            #{i + 1}
+                          </span>
+                          <Input
+                            type="date"
+                            value={r.dueDate}
+                            onChange={(e) => {
+                              const next = customRows.slice();
+                              next[i] = { ...next[i], dueDate: e.target.value };
+                              setCustomRows(next);
+                            }}
+                          />
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={r.amount}
+                            placeholder="Amount"
+                            onChange={(e) => {
+                              const next = customRows.slice();
+                              next[i] = { ...next[i], amount: e.target.value };
+                              setCustomRows(next);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={customRows.length <= 2}
+                            onClick={() =>
+                              setCustomRows(
+                                customRows.filter((_, idx) => idx !== i),
+                              )
+                            }
+                            className="rounded p-1.5 text-muted-foreground hover:bg-background-subtle disabled:opacity-30"
+                            aria-label="Remove row"
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCustomRows([
+                          ...customRows,
+                          { dueDate: defaultIssueDate(), amount: "" },
+                        ])
+                      }
+                      className="text-xs font-medium text-primary-700 hover:underline"
+                    >
+                      + Add row
+                    </button>
+                  </div>
                 )}
               </div>
             )}

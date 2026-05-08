@@ -21,6 +21,7 @@ import {
   vouchers,
   voucherLines,
   payments,
+  feeInstallments,
 } from "@/db/schema/vouchers";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
@@ -30,6 +31,12 @@ import {
   computeVoucherTotals,
   generateVoucherNumber,
 } from "@/lib/voucher-helpers";
+import {
+  generateInstallments,
+  generateKuickpayPsid,
+  type CustomScheduleRow,
+  type PlanType,
+} from "@/lib/installment-helpers";
 
 const voucherStatusEnum = z.enum([
   "draft",
@@ -41,6 +48,16 @@ const voucherStatusEnum = z.enum([
 ]);
 
 const scopeEnum = z.enum(["all", "class", "section", "student"]);
+
+const planTypeEnum = z.enum(["full", "monthly", "quarterly", "custom"]);
+
+// Custom schedules sent in from the UI come pre-validated — sum must
+// equal the voucher total. We re-validate server-side via
+// generateInstallments() before any insert.
+const customScheduleRowSchema = z.object({
+  dueDate: z.coerce.date(),
+  amount: z.number().positive(),
+});
 
 async function ensureBranchInTenant(
   database: typeof import("@/db").db,
@@ -478,12 +495,19 @@ export const voucherRouter = router({
         .where(eq(payments.voucherId, input.id))
         .orderBy(desc(payments.createdAt));
 
+      const installmentRows = await ctx.db
+        .select()
+        .from(feeInstallments)
+        .where(eq(feeInstallments.voucherId, input.id))
+        .orderBy(asc(feeInstallments.installmentNo));
+
       return {
         voucher: found.voucher,
         branch: found.branch,
         student: studentRow ?? null,
         lines,
         payments: paymentRows,
+        installments: installmentRows,
       };
     }),
 
@@ -529,21 +553,57 @@ export const voucherRouter = router({
 
   generate: tenantProcedure
     .input(
-      z.object({
-        branchId: z.string().min(1),
-        cycle: z.string().trim().min(1).max(40),
-        issueDate: z.coerce.date(),
-        dueDate: z.coerce.date(),
-        scope: scopeEnum,
-        classId: z.string().min(1).optional(),
-        sectionId: z.string().min(1).optional(),
-        studentId: z.string().min(1).optional(),
-        // Optional explicit list of student IDs to generate for — comes
-        // from the wizard's "uncheck rows" feature. When omitted we use
-        // every student in scope.
-        includeStudentIds: z.array(z.string().min(1)).optional(),
-        confirm: z.literal(true),
-      }),
+      z
+        .object({
+          branchId: z.string().min(1),
+          cycle: z.string().trim().min(1).max(40),
+          issueDate: z.coerce.date(),
+          dueDate: z.coerce.date(),
+          scope: scopeEnum,
+          classId: z.string().min(1).optional(),
+          sectionId: z.string().min(1).optional(),
+          studentId: z.string().min(1).optional(),
+          // Optional explicit list of student IDs to generate for — comes
+          // from the wizard's "uncheck rows" feature. When omitted we use
+          // every student in scope.
+          includeStudentIds: z.array(z.string().min(1)).optional(),
+          // Plan type. 'full' is the default and required for school
+          // branches; college branches may use any plan. Validated
+          // against branch.type below.
+          planType: planTypeEnum.default("full"),
+          totalInstallments: z.number().int().min(1).max(24).default(1),
+          customSchedule: z.array(customScheduleRowSchema).optional(),
+          confirm: z.literal(true),
+        })
+        .superRefine((val, ctx) => {
+          if (val.planType === "full" && val.totalInstallments !== 1) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: "Full-pay plan requires totalInstallments = 1.",
+              path: ["totalInstallments"],
+            });
+          }
+          if (
+            (val.planType === "monthly" || val.planType === "quarterly") &&
+            val.totalInstallments < 2
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: "Pick at least 2 installments for this plan.",
+              path: ["totalInstallments"],
+            });
+          }
+          if (
+            val.planType === "custom" &&
+            (!val.customSchedule || val.customSchedule.length < 2)
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: "Custom plan needs at least 2 schedule rows.",
+              path: ["customSchedule"],
+            });
+          }
+        }),
     )
     .mutation(async ({ ctx, input }) => {
       requirePermission(ctx.currentMembership.role as Role, "manage_fees");
@@ -552,6 +612,23 @@ export const voucherRouter = router({
         ctx.currentInstitution.id,
         input.branchId,
       );
+
+      // Look up branch type — schools must stick to plan='full'.
+      const [branchRow] = await ctx.db
+        .select({ type: branches.type, code: branches.code })
+        .from(branches)
+        .where(eq(branches.id, input.branchId))
+        .limit(1);
+      if (!branchRow) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Branch not found." });
+      }
+      if (branchRow.type === "school" && input.planType !== "full") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "School branches must use a single payable voucher (planType='full'). Switch the branch to college if you need installment plans.",
+        });
+      }
 
       const scopeStudents = await resolveScopedStudents(ctx.db, input);
       const filtered =
@@ -574,6 +651,7 @@ export const voucherRouter = router({
       const result = await ctx.db.transaction(async (tx) => {
         let generated = 0;
         let skipped = 0;
+        let installmentsCreated = 0;
         const errors: { studentId: string; error: string }[] = [];
 
         for (const row of preview) {
@@ -591,6 +669,15 @@ export const voucherRouter = router({
               input.branchId,
               input.issueDate,
             );
+            const usesInstallments = input.planType !== "full";
+            // For installment plans we mint a parent-level KuickPay
+            // PSID too, but actual paying happens per-installment via
+            // the per-row PSID. Schools / full-pay use only the
+            // voucher-level field.
+            const voucherPsid = generateKuickpayPsid({
+              branchCode: branchRow.code,
+              voucherNumber: number,
+            });
             const [created] = await tx
               .insert(vouchers)
               .values({
@@ -605,6 +692,13 @@ export const voucherRouter = router({
                 fineAmount: row.totals.fine.toFixed(2),
                 payableAmount: row.totals.payable.toFixed(2),
                 status: "issued",
+                planType: input.planType,
+                totalInstallments: usesInstallments
+                  ? input.planType === "custom"
+                    ? input.customSchedule!.length
+                    : input.totalInstallments
+                  : 1,
+                kuickpayId: voucherPsid,
               })
               .returning();
             if (!created) {
@@ -624,6 +718,43 @@ export const voucherRouter = router({
                 displayOrder: l.displayOrder,
               });
             }
+
+            // College: fan out into installments. The voucher's
+            // payable_amount is already the fully-discounted total,
+            // so installments split that figure (not totalAmount).
+            if (usesInstallments) {
+              const drafts = generateInstallments({
+                voucher: {
+                  id: created.id,
+                  issueDate: input.issueDate,
+                  totalAmount: row.totals.payable,
+                },
+                planType: input.planType as Exclude<PlanType, "full">,
+                count:
+                  input.planType === "custom"
+                    ? input.customSchedule!.length
+                    : input.totalInstallments,
+                customSchedule: input.customSchedule as
+                  | CustomScheduleRow[]
+                  | undefined,
+              });
+              for (const d of drafts) {
+                await tx.insert(feeInstallments).values({
+                  voucherId: created.id,
+                  installmentNo: d.installmentNo,
+                  amount: d.amount.toFixed(2),
+                  dueDate: d.dueDate.toISOString().slice(0, 10),
+                  status: "unpaid",
+                  kuickpayPsid: generateKuickpayPsid({
+                    branchCode: branchRow.code,
+                    voucherNumber: number,
+                    installmentNo: d.installmentNo,
+                  }),
+                });
+                installmentsCreated += 1;
+              }
+            }
+
             generated += 1;
           } catch (e) {
             errors.push({
@@ -633,19 +764,36 @@ export const voucherRouter = router({
           }
         }
 
-        return { generated, skipped, errors };
+        return { generated, skipped, errors, installmentsCreated };
       });
 
       await logAction({
         ctx,
         action: "voucher.generated",
         entityType: "voucher_batch",
+        branchId: input.branchId,
         details: {
           generated: result.generated,
           skipped: result.skipped,
           errors: result.errors.length,
+          planType: input.planType,
+          installmentsCreated: result.installmentsCreated,
         },
       });
+
+      if (input.planType !== "full" && result.installmentsCreated > 0) {
+        await logAction({
+          ctx,
+          action: "voucher.installment_plan_created",
+          entityType: "voucher_batch",
+          branchId: input.branchId,
+          details: {
+            planType: input.planType,
+            vouchersWithPlan: result.generated,
+            installments: result.installmentsCreated,
+          },
+        });
+      }
 
       return result;
     }),

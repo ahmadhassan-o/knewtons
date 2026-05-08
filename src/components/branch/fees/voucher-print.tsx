@@ -10,7 +10,11 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { formatPKR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import type { Voucher, VoucherLine } from "@/db/schema/vouchers";
+import type {
+  Voucher,
+  VoucherLine,
+  FeeInstallment,
+} from "@/db/schema/vouchers";
 import type { FeeCategory } from "@/db/schema/fees";
 import type { Branch } from "@/db/schema/branches";
 import type { Institution } from "@/db/schema/institutions";
@@ -41,6 +45,8 @@ export function VoucherPrint({
   sectionName,
   fatherName,
   lines,
+  installments = [],
+  focusedInstallmentId = null,
 }: {
   branchId: string;
   voucher: Voucher;
@@ -51,7 +57,16 @@ export function VoucherPrint({
   sectionName: string | null;
   fatherName: string | null;
   lines: { line: VoucherLine; category: FeeCategory }[];
+  installments?: FeeInstallment[];
+  focusedInstallmentId?: string | null;
 }) {
+  // School + college full-pay vouchers have no installments; render
+  // a single 3-copy slip exactly as before. College installment-plan
+  // vouchers render one 3-copy slip per installment, or the single
+  // requested installment when ?installment=<id> was passed.
+  const installmentsToRender = focusedInstallmentId
+    ? installments.filter((i) => i.id === focusedInstallmentId)
+    : installments;
   function handlePrint() {
     window.print();
   }
@@ -81,20 +96,44 @@ export function VoucherPrint({
       </div>
 
       <div className="voucher-copies">
-        {(["bank", "school", "parent"] as const).map((kind) => (
-          <VoucherCopy
-            key={kind}
-            kind={kind}
-            voucher={voucher}
-            branch={branch}
-            institution={institution}
-            student={student}
-            className={className}
-            sectionName={sectionName}
-            fatherName={fatherName}
-            lines={lines}
-          />
-        ))}
+        {installmentsToRender.length === 0
+          ? (["bank", "school", "parent"] as const).map((kind) => (
+              <VoucherCopy
+                key={kind}
+                kind={kind}
+                voucher={voucher}
+                branch={branch}
+                institution={institution}
+                student={student}
+                className={className}
+                sectionName={sectionName}
+                fatherName={fatherName}
+                lines={lines}
+              />
+            ))
+          : installmentsToRender.flatMap((inst) =>
+              (["bank", "school", "parent"] as const).map((kind) => (
+                <VoucherCopy
+                  key={`${inst.id}-${kind}`}
+                  kind={kind}
+                  voucher={voucher}
+                  branch={branch}
+                  institution={institution}
+                  student={student}
+                  className={className}
+                  sectionName={sectionName}
+                  fatherName={fatherName}
+                  lines={lines}
+                  installment={{
+                    no: inst.installmentNo,
+                    of: voucher.totalInstallments,
+                    amount: Number(inst.amount),
+                    dueDate: new Date(inst.dueDate as unknown as string),
+                    psid: inst.kuickpayPsid,
+                  }}
+                />
+              )),
+            )}
       </div>
 
       {/* Inline print stylesheet — A4, 1cm margins, page-break per copy. */}
@@ -135,6 +174,7 @@ function VoucherCopy({
   sectionName,
   fatherName,
   lines,
+  installment,
 }: {
   kind: CopyKind;
   voucher: Voucher;
@@ -145,6 +185,13 @@ function VoucherCopy({
   sectionName: string | null;
   fatherName: string | null;
   lines: { line: VoucherLine; category: FeeCategory }[];
+  installment?: {
+    no: number;
+    of: number;
+    amount: number;
+    dueDate: Date;
+    psid: string | null;
+  };
 }) {
   return (
     <article
@@ -183,7 +230,9 @@ function VoucherCopy({
         </div>
         <div className="text-right">
           <p className="text-xs uppercase tracking-[0.15em] text-muted-foreground">
-            Fee Voucher
+            {installment
+              ? `Installment ${installment.no} of ${installment.of}`
+              : "Fee Voucher"}
           </p>
           <span className="mt-1 inline-flex items-center rounded-full bg-primary-100 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-700 print:bg-transparent print:ring-1 print:ring-black">
             {COPY_LABELS[kind]}
@@ -194,11 +243,18 @@ function VoucherCopy({
       <section className="mt-4 grid gap-3 sm:grid-cols-2">
         <div>
           <p className="text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-            Voucher #
+            {installment ? "PSID" : "Voucher #"}
           </p>
           <p className="font-mono text-lg font-semibold text-foreground">
-            {voucher.voucherNumber}
+            {installment
+              ? (installment.psid ?? voucher.voucherNumber)
+              : voucher.voucherNumber}
           </p>
+          {installment && (
+            <p className="font-mono text-[10px] text-muted-foreground">
+              Voucher: {voucher.voucherNumber}
+            </p>
+          )}
         </div>
         <div className="text-right text-xs">
           <p>
@@ -208,7 +264,12 @@ function VoucherCopy({
           <p>
             <span className="text-muted-foreground">Due date: </span>
             <strong>
-              {format(new Date(voucher.dueDate as unknown as string), "PP")}
+              {format(
+                installment
+                  ? installment.dueDate
+                  : new Date(voucher.dueDate as unknown as string),
+                "PP",
+              )}
             </strong>
           </p>
           <p>
@@ -293,9 +354,15 @@ function VoucherCopy({
               </tr>
             )}
             <tr className="border-t-2 border-black text-base font-semibold">
-              <td className="py-3">Total payable</td>
+              <td className="py-3">
+                {installment
+                  ? `Installment ${installment.no} payable`
+                  : "Total payable"}
+              </td>
               <td className="py-3 text-right tabular-nums">
-                {formatPKR(voucher.payableAmount)}
+                {formatPKR(
+                  installment ? installment.amount : voucher.payableAmount,
+                )}
               </td>
             </tr>
           </tbody>

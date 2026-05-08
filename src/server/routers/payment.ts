@@ -4,14 +4,15 @@
 // need manage_fees.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql as sqlNum } from "drizzle-orm";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { students } from "@/db/schema/people";
 import { users } from "@/db/schema/auth";
-import { vouchers, payments } from "@/db/schema/vouchers";
+import { vouchers, payments, feeInstallments } from "@/db/schema/vouchers";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
+import { recomputeVoucherStatus } from "@/lib/installment-helpers";
 
 const methodEnum = z.enum([
   "cash",
@@ -41,54 +42,19 @@ async function getVoucherInTenant(
   return row ?? null;
 }
 
-async function recomputeVoucherStatus(
-  tx: Parameters<Parameters<typeof import("@/db").db["transaction"]>[0]>[0],
-  voucherId: string,
-) {
-  const [v] = await tx
-    .select()
-    .from(vouchers)
-    .where(eq(vouchers.id, voucherId))
-    .limit(1);
-  if (!v) return;
-
-  const [{ totalPaid }] = await tx
-    .select({
-      totalPaid: sql<string>`coalesce(sum(${payments.amount}), 0)`,
-    })
-    .from(payments)
-    .where(
-      and(eq(payments.voucherId, voucherId), eq(payments.isReversed, false)),
-    );
-
-  const paidNum = Number(totalPaid);
-  const payable = Number(v.payableAmount);
-  const dueDate = new Date(v.dueDate as unknown as string);
-  const today = new Date();
-
-  let status: typeof v.status = v.status;
-  if (status !== "cancelled") {
-    if (paidNum >= payable && payable > 0) status = "paid";
-    else if (paidNum > 0) status = "partially_paid";
-    else if (today > dueDate) status = "overdue";
-    else status = "issued";
-  }
-
-  await tx
-    .update(vouchers)
-    .set({
-      paidAmount: paidNum.toFixed(2),
-      status,
-      updatedAt: new Date(),
-    })
-    .where(eq(vouchers.id, voucherId));
-}
+// recomputeVoucherStatus lives in installment-helpers.ts now so the
+// installment-aware path (college plans) and the legacy payment-only
+// path (school full-pay) share one implementation.
 
 export const paymentRouter = router({
   record: tenantProcedure
     .input(
       z.object({
         voucherId: z.string().min(1),
+        // Required when the voucher has child installments (college
+        // plans). Schools / college full-pay vouchers leave it null
+        // and the payment lands against the parent voucher.
+        installmentId: z.string().min(1).optional(),
         amount: z.number().positive().max(99_999_999),
         paymentDate: z.coerce.date(),
         method: methodEnum,
@@ -135,7 +101,32 @@ export const paymentRouter = router({
         });
       }
 
+      // Vouchers with installments require payments to target a
+      // specific installment so per-row paid_amount stays correct.
+      const [hasInstallment] = await ctx.db
+        .select({ id: feeInstallments.id })
+        .from(feeInstallments)
+        .where(eq(feeInstallments.voucherId, input.voucherId))
+        .limit(1);
+      if (hasInstallment && !input.installmentId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "This voucher uses an installment plan. Pick an installment to apply the payment to.",
+        });
+      }
+      if (!hasInstallment && input.installmentId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This voucher has no installments — drop installmentId.",
+        });
+      }
+
       const result = await ctx.db.transaction(async (tx) => {
+        let installmentForLog: {
+          id: string;
+          installmentNo: number;
+        } | null = null;
         const [created] = await tx
           .insert(payments)
           .values({
@@ -151,6 +142,52 @@ export const paymentRouter = router({
           .returning();
         if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
+        if (input.installmentId) {
+          const [inst] = await tx
+            .select()
+            .from(feeInstallments)
+            .where(
+              and(
+                eq(feeInstallments.id, input.installmentId),
+                eq(feeInstallments.voucherId, input.voucherId),
+              ),
+            )
+            .limit(1);
+          if (!inst) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Installment not found on this voucher.",
+            });
+          }
+          if (inst.status === "cancelled") {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Cannot record payment against a cancelled installment.",
+            });
+          }
+          const newPaid = Number(inst.paidAmount) + input.amount;
+          const expected = Number(inst.amount);
+          // Treat a payment that meets or exceeds the row total as a
+          // full payment; the parent voucher's recompute step decides
+          // overall status. Over-paying is allowed (e.g. fines) — we
+          // don't refuse it.
+          const nextInstStatus =
+            newPaid + 0.005 >= expected ? "paid" : inst.status;
+          await tx
+            .update(feeInstallments)
+            .set({
+              paidAmount: newPaid.toFixed(2),
+              status: nextInstStatus,
+              paidAt: nextInstStatus === "paid" ? new Date() : inst.paidAt,
+              updatedAt: new Date(),
+            })
+            .where(eq(feeInstallments.id, inst.id));
+          installmentForLog = {
+            id: inst.id,
+            installmentNo: inst.installmentNo,
+          };
+        }
+
         await recomputeVoucherStatus(tx, input.voucherId);
 
         const [updatedVoucher] = await tx
@@ -158,7 +195,11 @@ export const paymentRouter = router({
           .from(vouchers)
           .where(eq(vouchers.id, input.voucherId))
           .limit(1);
-        return { payment: created, voucher: updatedVoucher };
+        return {
+          payment: created,
+          voucher: updatedVoucher,
+          installmentForLog,
+        };
       });
 
       await logAction({
@@ -172,8 +213,25 @@ export const paymentRouter = router({
           amount: input.amount,
           method: input.method,
           voucherId: input.voucherId,
+          installmentId: input.installmentId ?? null,
         },
       });
+
+      if (result.installmentForLog) {
+        await logAction({
+          ctx,
+          action: "installment.paid",
+          entityType: "fee_installment",
+          entityId: result.installmentForLog.id,
+          entityLabel: `${result.voucher?.voucherNumber ?? ""} #${result.installmentForLog.installmentNo}`,
+          branchId: result.voucher?.branchId ?? null,
+          details: {
+            voucherId: input.voucherId,
+            installmentNo: result.installmentForLog.installmentNo,
+            amount: input.amount,
+          },
+        });
+      }
 
       return result;
     }),
@@ -219,6 +277,52 @@ export const paymentRouter = router({
           })
           .where(eq(payments.id, input.paymentId))
           .returning();
+
+        // For installment vouchers, walk the children and rebuild
+        // each one's paid_amount / status from the surviving (non-
+        // reversed) payment rows. We don't store the link
+        // payment ↔ installment today, so we recompute by
+        // re-applying remaining payments in chronological order
+        // against the installment cells. The simpler invariant we
+        // enforce: per-installment paid_amount = sum of non-reversed
+        // payments allocated to it. Since we don't track allocation,
+        // assume FIFO across installments by installment_no until
+        // each is fully paid.
+        const installments = await tx
+          .select()
+          .from(feeInstallments)
+          .where(eq(feeInstallments.voucherId, row.payment.voucherId))
+          .orderBy(feeInstallments.installmentNo);
+        if (installments.length > 0) {
+          const liveTotal = await tx
+            .select({
+              total: sqlNum`coalesce(sum(${payments.amount}), 0)`,
+            })
+            .from(payments)
+            .where(
+              and(
+                eq(payments.voucherId, row.payment.voucherId),
+                eq(payments.isReversed, false),
+              ),
+            );
+          let remaining = Number(liveTotal[0]?.total ?? 0);
+          for (const inst of installments) {
+            if (inst.status === "cancelled") continue;
+            const need = Number(inst.amount);
+            const allocated = Math.min(remaining, need);
+            const isFull = allocated + 0.005 >= need;
+            await tx
+              .update(feeInstallments)
+              .set({
+                paidAmount: allocated.toFixed(2),
+                status: isFull ? "paid" : "unpaid",
+                paidAt: isFull ? new Date() : null,
+                updatedAt: new Date(),
+              })
+              .where(eq(feeInstallments.id, inst.id));
+            remaining = Math.max(0, remaining - allocated);
+          }
+        }
 
         await recomputeVoucherStatus(tx, row.payment.voucherId);
         return updated;

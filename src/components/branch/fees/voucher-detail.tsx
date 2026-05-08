@@ -42,6 +42,30 @@ type VoucherStatus =
   | "overdue"
   | "cancelled";
 
+type InstallmentStatus = "unpaid" | "paid" | "overdue" | "cancelled";
+
+const INSTALLMENT_PILL: Record<
+  InstallmentStatus,
+  { label: string; className: string }
+> = {
+  unpaid: {
+    label: "Unpaid",
+    className: "bg-info-bg text-info-fg ring-info/20",
+  },
+  paid: {
+    label: "Paid",
+    className: "bg-success-bg text-success-fg ring-success/20",
+  },
+  overdue: {
+    label: "Overdue",
+    className: "bg-danger-bg text-danger-fg ring-danger/20",
+  },
+  cancelled: {
+    label: "Cancelled",
+    className: "bg-background-subtle text-muted-foreground ring-border-soft",
+  },
+};
+
 const STATUS_PILL: Record<VoucherStatus, { label: string; className: string }> = {
   draft: {
     label: "Draft",
@@ -109,6 +133,12 @@ export function VoucherDetail({
     amount: string;
   } | null>(null);
   const [reverseReason, setReverseReason] = React.useState("");
+  // When the user clicks "Record payment" on a specific installment row
+  // we open the same dialog but pinned to that installment id.
+  const [installmentTarget, setInstallmentTarget] = React.useState<{
+    id: string;
+    outstanding: number;
+  } | null>(null);
 
   React.useEffect(() => {
     if (wantsRecordPayment && detailQuery.data && canManage) {
@@ -158,6 +188,9 @@ export function VoucherDetail({
     0,
     Number(v.payableAmount) - Number(v.paidAmount),
   );
+
+  const installments = data.installments ?? [];
+  const hasInstallments = installments.length > 0;
 
   async function handleCancel() {
     if (!cancelReason.trim()) {
@@ -270,15 +303,17 @@ export function VoucherDetail({
                 <Printer className="size-4" /> Print
               </Link>
             </Button>
-            {status !== "cancelled" && status !== "paid" && (
-              <Button
-                variant="action"
-                size="sm"
-                onClick={() => setRecordPaymentOpen(true)}
-              >
-                <Wallet className="size-4" /> Record payment
-              </Button>
-            )}
+            {status !== "cancelled" &&
+              status !== "paid" &&
+              !hasInstallments && (
+                <Button
+                  variant="action"
+                  size="sm"
+                  onClick={() => setRecordPaymentOpen(true)}
+                >
+                  <Wallet className="size-4" /> Record payment
+                </Button>
+              )}
             {status !== "cancelled" && (
               <Button
                 variant="ghost"
@@ -448,6 +483,97 @@ export function VoucherDetail({
         </div>
       </section>
 
+      {hasInstallments && (
+        <section className="mt-4 rounded-2xl border border-border-soft bg-card p-5 shadow-[0_1px_0_rgba(20,26,16,0.03)]">
+          <header className="mb-3 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">
+                Installment plan
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                {v.planType === "custom" ? "Custom" : v.planType} ·{" "}
+                {installments.length} installments · KuickPay PSID per row
+              </p>
+            </div>
+            <Link
+              href={`/b/${branchId}/fees/vouchers/${voucherId}/print`}
+              target="_blank"
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+            >
+              <Printer className="size-3.5" />
+              Print all copies
+            </Link>
+          </header>
+          <ul className="grid gap-2">
+            {installments.map((inst) => {
+              const istatus = inst.status as InstallmentStatus;
+              const meta = INSTALLMENT_PILL[istatus];
+              const due = new Date(inst.dueDate as unknown as string);
+              const instOut = Math.max(
+                0,
+                Number(inst.amount) - Number(inst.paidAmount),
+              );
+              return (
+                <li
+                  key={inst.id}
+                  className="grid gap-2 rounded-xl border border-border-soft bg-card px-3 py-2.5 sm:grid-cols-[40px_1fr_auto_auto] sm:items-center"
+                >
+                  <span className="font-mono text-[12px] font-semibold text-muted-foreground">
+                    #{inst.installmentNo}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={cn(
+                          "inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium ring-1 ring-inset",
+                          meta.className,
+                        )}
+                      >
+                        {meta.label}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        Due {format(due, "PP")}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-[10px] text-tertiary-foreground">
+                      {inst.kuickpayPsid ?? "—"}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-medium tabular-nums text-foreground">
+                      {formatPKR(inst.amount)}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Paid {formatPKR(inst.paidAmount)}
+                    </p>
+                  </div>
+                  {canManage &&
+                  istatus !== "paid" &&
+                  istatus !== "cancelled" ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="self-stretch sm:self-center"
+                      onClick={() =>
+                        setInstallmentTarget({
+                          id: inst.id,
+                          outstanding: instOut,
+                        })
+                      }
+                    >
+                      <Wallet className="size-4" />
+                      Record payment
+                    </Button>
+                  ) : (
+                    <span aria-hidden />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       <section className="mt-4 rounded-2xl border border-border-soft bg-card p-5 shadow-[0_1px_0_rgba(20,26,16,0.03)]">
         <h3 className="mb-3 text-sm font-semibold text-foreground">
           Payments
@@ -530,13 +656,29 @@ export function VoucherDetail({
       )}
 
       {canManage && (
-        <RecordPaymentDialog
-          open={recordPaymentOpen}
-          onOpenChange={setRecordPaymentOpen}
-          voucherId={voucherId}
-          outstanding={outstanding}
-          onRecorded={() => utils.voucher.getById.invalidate({ id: voucherId })}
-        />
+        <>
+          <RecordPaymentDialog
+            open={recordPaymentOpen}
+            onOpenChange={setRecordPaymentOpen}
+            voucherId={voucherId}
+            outstanding={outstanding}
+            onRecorded={() => utils.voucher.getById.invalidate({ id: voucherId })}
+          />
+          {installmentTarget && (
+            <RecordPaymentDialog
+              open={!!installmentTarget}
+              onOpenChange={(o) => {
+                if (!o) setInstallmentTarget(null);
+              }}
+              voucherId={voucherId}
+              installmentId={installmentTarget.id}
+              outstanding={installmentTarget.outstanding}
+              onRecorded={() =>
+                utils.voucher.getById.invalidate({ id: voucherId })
+              }
+            />
+          )}
+        </>
       )}
 
       {/* Cancel dialog */}
