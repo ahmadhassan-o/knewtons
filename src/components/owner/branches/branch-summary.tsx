@@ -6,7 +6,9 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 import {
   ChevronRight,
   Home,
@@ -24,10 +26,23 @@ import {
   Pencil,
   MoreVertical,
   ScrollText,
+  Loader2,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPKR } from "@/lib/format";
+import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -220,11 +235,100 @@ export function BranchSummary({ branch, stats }: BranchSummaryProps) {
         <BranchLoginCard branchId={branch.id} />
       </div>
 
+      <BranchDangerZone branchId={branch.id} branchName={branch.name} isHeadOffice={branch.isHeadOffice} />
+
       <p className="text-center text-xs text-muted-foreground">
         Looking for an operation that&apos;s not here? Branch admins handle
         day-to-day work inside the branch.
       </p>
     </div>
+  );
+}
+
+function BranchDangerZone({
+  branchId,
+  branchName,
+  isHeadOffice,
+}: {
+  branchId: string;
+  branchName: string;
+  isHeadOffice: boolean;
+}) {
+  const router = useRouter();
+  const deleteBranch = trpc.branch.delete.useMutation();
+  const [open, setOpen] = React.useState(false);
+
+  // Head office can't be deleted (matches deactivate guard).
+  if (isHeadOffice) return null;
+
+  async function handleDelete() {
+    try {
+      await deleteBranch.mutateAsync({ branchId });
+      toast.success(`Deleted ${branchName}.`);
+      setOpen(false);
+      router.push("/branches");
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : "Could not delete branch.",
+      );
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-danger/30 bg-danger-bg/20 p-5">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h3 className="text-sm font-semibold text-danger-fg">
+            Delete branch
+          </h3>
+          <p className="mt-1 max-w-xl text-xs text-muted-foreground">
+            Permanently removes the branch and everything that cascades from
+            it (classes, exams, attendance, fee categories, branch
+            credentials). Refused while students, staff, or vouchers are
+            still attached.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0 border-danger/40 text-danger-fg hover:bg-danger-bg"
+          onClick={() => setOpen(true)}
+        >
+          <Trash2 className="size-4" /> Delete branch
+        </Button>
+      </header>
+
+      <AlertDialog
+        open={open}
+        onOpenChange={(o) => (!o ? setOpen(false) : null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {branchName}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently deletes the branch and every record attached to
+              it (classes, exams, attendance, fee categories, branch
+              credentials). This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteBranch.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-danger text-white hover:bg-danger-fg"
+              disabled={deleteBranch.isPending}
+              onClick={handleDelete}
+            >
+              {deleteBranch.isPending && (
+                <Loader2 className="size-4 animate-spin" />
+              )}
+              Delete branch
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
   );
 }
 

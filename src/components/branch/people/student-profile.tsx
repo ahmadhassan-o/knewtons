@@ -137,11 +137,14 @@ export function StudentProfile({
 
   const studentQuery = trpc.student.getById.useQuery({ id: studentId });
   const reactivate = trpc.student.reactivate.useMutation();
+  const softDelete = trpc.student.softDelete.useMutation();
 
   const [editOpen, setEditOpen] = React.useState(false);
   const [transferOpen, setTransferOpen] = React.useState(false);
   const [withdrawOpen, setWithdrawOpen] = React.useState(false);
   const [confirmReactivate, setConfirmReactivate] = React.useState(false);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [deleteReason, setDeleteReason] = React.useState("");
 
   // ?edit=1 entry path from the list row menu — open the dialog and
   // strip the query param so a refresh doesn't re-open it.
@@ -214,6 +217,22 @@ export function StudentProfile({
       await utils.student.list.invalidate();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not reactivate");
+    }
+  }
+
+  async function handleSoftDelete() {
+    try {
+      await softDelete.mutateAsync({
+        studentId,
+        reason: deleteReason.trim() || undefined,
+      });
+      toast.success("Student moved to archive.");
+      setConfirmDelete(false);
+      setDeleteReason("");
+      await utils.student.list.invalidate();
+      router.push(`/b/${branchId}/students`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not delete student");
     }
   }
 
@@ -376,6 +395,35 @@ export function StudentProfile({
         )}
       </section>
 
+      {/* Phase J — danger zone. Soft-delete archives the student;
+           their attendance/marks/fees stay intact. Restored via
+           /b/<id>/students/archive. */}
+      {canManage && (
+        <section className="mt-6 rounded-2xl border border-danger/30 bg-danger-bg/20 p-5">
+          <header className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-danger-fg">
+                Danger zone
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Archive this student. Their history (attendance, marks, fees)
+                is preserved and they won&apos;t appear in active rosters,
+                vouchers, or auto messages. You can restore them from the
+                archive at any time.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 border-danger/40 text-danger-fg hover:bg-danger-bg"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="size-4" /> Delete student
+            </Button>
+          </header>
+        </section>
+      )}
+
       {/* Dialogs */}
       {canManage && (
         <>
@@ -416,6 +464,57 @@ export function StudentProfile({
             studentName={`${s.firstName} ${s.lastName}`}
             onSaved={() => utils.student.getById.invalidate({ id: studentId })}
           />
+          <AlertDialog
+            open={confirmDelete}
+            onOpenChange={(next) => {
+              if (!next) {
+                setConfirmDelete(false);
+                setDeleteReason("");
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Delete {s.firstName} {s.lastName}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  Their history (attendance, marks, fees) will be preserved.
+                  You can restore them from{" "}
+                  <Link
+                    href={`/b/${branchId}/students/archive`}
+                    className="underline hover:text-primary-700"
+                  >
+                    the archive
+                  </Link>
+                  .
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <textarea
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                rows={2}
+                placeholder="Optional reason (e.g. transferred to another school)"
+                className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              />
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={softDelete.isPending}>
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-danger text-white hover:bg-danger-fg"
+                  onClick={handleSoftDelete}
+                  disabled={softDelete.isPending}
+                >
+                  {softDelete.isPending && (
+                    <Loader2 className="size-4 animate-spin" />
+                  )}
+                  Delete student
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
           <AlertDialog
             open={confirmReactivate}
             onOpenChange={setConfirmReactivate}

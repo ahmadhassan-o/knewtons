@@ -178,6 +178,9 @@ export function StaffList({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button asChild variant="ghost">
+            <Link href={`/b/${branchId}/staff/archive`}>View archive</Link>
+          </Button>
           {canManage && (
             <Button asChild variant="action">
               <Link href={`/b/${branchId}/staff/new`}>

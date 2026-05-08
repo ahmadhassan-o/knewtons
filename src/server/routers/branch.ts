@@ -11,6 +11,8 @@ import { router, tenantProcedure, platformAdminProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
+import { students, staff } from "@/db/schema/people";
+import { vouchers } from "@/db/schema/vouchers";
 import { users, accounts } from "@/db/schema/auth";
 import { auditLogs } from "@/db/schema/audit";
 import { requirePermission, type Role } from "@/lib/permissions";
@@ -464,6 +466,105 @@ export const branchRouter = router({
         .where(eq(branches.id, input.id))
         .returning();
       return updated;
+    }),
+
+  // Phase J — HARD delete a branch. Refuses if students, staff, or
+  // vouchers (including soft-deleted ones — they keep FK pointers) are
+  // attached. Cascades through CASCADE-marked FKs (classes, exams,
+  // attendance, fee categories, etc.) and tears down the branch
+  // service user if one was minted in Phase G.
+  delete: tenantProcedure
+    .input(z.object({ branchId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+
+      const existing = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+      if (existing.isHeadOffice) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot delete the head office.",
+        });
+      }
+
+      // Pre-flight count of dependents that block hard delete (the
+      // students/vouchers FKs are RESTRICT). We count even soft-deleted
+      // students because the FK still points at them.
+      const [{ studentCount }] = await ctx.db
+        .select({ studentCount: count() })
+        .from(students)
+        .where(eq(students.branchId, input.branchId));
+      const [{ staffCount }] = await ctx.db
+        .select({ staffCount: count() })
+        .from(staff)
+        .where(eq(staff.branchId, input.branchId));
+      const [{ voucherCount }] = await ctx.db
+        .select({ voucherCount: count() })
+        .from(vouchers)
+        .where(eq(vouchers.branchId, input.branchId));
+
+      const blockers: string[] = [];
+      if (Number(studentCount) > 0)
+        blockers.push(
+          `${studentCount} student${Number(studentCount) === 1 ? "" : "s"}`,
+        );
+      if (Number(voucherCount) > 0)
+        blockers.push(
+          `${voucherCount} voucher${Number(voucherCount) === 1 ? "" : "s"}`,
+        );
+      if (Number(staffCount) > 0)
+        blockers.push(
+          `${staffCount} staff member${Number(staffCount) === 1 ? "" : "s"}`,
+        );
+
+      if (blockers.length > 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `This branch has ${blockers.join(", ")}. Remove or transfer them before deleting.`,
+        });
+      }
+
+      const result = await ctx.db.transaction(async (tx) => {
+        // Tear down the branch service user (Phase G) if one exists.
+        // Branch login_user_id FK is SET NULL, so dropping the user
+        // first is fine. Better-Auth account rows cascade with the
+        // user delete.
+        if (existing.loginUserId) {
+          await tx.delete(users).where(eq(users.id, existing.loginUserId));
+        }
+        // Delete the branch row. CASCADE FKs (classes, exams, attendance
+        // sessions, attendance devices, fee categories, message
+        // templates, admission inquiries, memberships) clean up
+        // automatically. SET NULL FKs (audit_logs.branchId,
+        // messages.branchId, staff.branchId) leave orphans intentionally.
+        await tx.delete(branches).where(eq(branches.id, existing.id));
+        return { deletedAt: new Date() };
+      });
+
+      // Audit log lands on the parent institution since the branch row
+      // is gone — branch_id is set to null for that reason.
+      await logAction({
+        ctx,
+        action: "branch.deleted",
+        entityType: "branch",
+        entityId: existing.id,
+        entityLabel: existing.name,
+        branchId: null,
+        details: {
+          name: existing.name,
+          code: existing.code,
+          type: existing.type,
+          studentCount: 0,
+          staffCount: 0,
+          voucherCount: 0,
+        },
+      });
+
+      return result;
     }),
 
   setHead: tenantProcedure

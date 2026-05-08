@@ -125,10 +125,29 @@ export function StaffProfile({
 
   const staffQuery = trpc.staff.getById.useQuery({ id: staffId });
   const branchesQuery = trpc.branch.list.useQuery({ includeInactive: true });
+  const softDelete = trpc.staff.softDelete.useMutation();
 
   const [editOpen, setEditOpen] = React.useState(false);
   const [transferOpen, setTransferOpen] = React.useState(false);
   const [statusOpen, setStatusOpen] = React.useState(false);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [deleteReason, setDeleteReason] = React.useState("");
+
+  async function handleSoftDelete() {
+    try {
+      await softDelete.mutateAsync({
+        staffId,
+        reason: deleteReason.trim() || undefined,
+      });
+      toast.success("Staff member moved to archive.");
+      setConfirmDelete(false);
+      setDeleteReason("");
+      await utils.staff.list.invalidate();
+      router.push(`/b/${branchId}/staff`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not delete staff");
+    }
+  }
 
   React.useEffect(() => {
     if (wantsEdit && staffQuery.data && canManage) {
@@ -342,8 +361,88 @@ export function StaffProfile({
         )}
       </section>
 
+      {/* Phase J — danger zone. Soft delete also deactivates the
+           linked user's memberships so the archived staff member
+           can no longer sign in. */}
+      {canManage && (
+        <section className="mt-6 rounded-2xl border border-danger/30 bg-danger-bg/20 p-5">
+          <header className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-danger-fg">
+                Danger zone
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Archive this staff member. Their record is preserved but
+                they&apos;re removed from active rosters and lose
+                institution access. Restore them from{" "}
+                <Link
+                  href={`/b/${branchId}/staff/archive`}
+                  className="underline hover:text-primary-700"
+                >
+                  the archive
+                </Link>
+                .
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 border-danger/40 text-danger-fg hover:bg-danger-bg"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="size-4" /> Delete staff
+            </Button>
+          </header>
+        </section>
+      )}
+
       {canManage && (
         <>
+          <AlertDialog
+            open={confirmDelete}
+            onOpenChange={(next) => {
+              if (!next) {
+                setConfirmDelete(false);
+                setDeleteReason("");
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Delete {s.firstName} {s.lastName}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  Their employment history and records are preserved. If they
+                  have a sign-in account, it will be revoked from this
+                  institution.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <textarea
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                rows={2}
+                placeholder="Optional reason"
+                className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              />
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={softDelete.isPending}>
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-danger text-white hover:bg-danger-fg"
+                  onClick={handleSoftDelete}
+                  disabled={softDelete.isPending}
+                >
+                  {softDelete.isPending && (
+                    <Loader2 className="size-4 animate-spin" />
+                  )}
+                  Delete staff
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
           <StaffEditDialog
             open={editOpen}
             onOpenChange={setEditOpen}
