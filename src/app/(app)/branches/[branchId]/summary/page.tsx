@@ -190,6 +190,7 @@ export default async function BranchSummaryPage({
         email: branch.email,
         isHeadOffice: branch.isHeadOffice,
         isActive: branch.isActive,
+        type: branch.type,
       }}
       stats={{
         students: Number(studentsRow[0]?.n ?? 0),

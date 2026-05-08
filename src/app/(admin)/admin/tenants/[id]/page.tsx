@@ -21,6 +21,7 @@ import {
   TableCell,
 } from "@/components/admin/data-table";
 import { TenantActions } from "@/components/admin/tenant-actions";
+import { BranchTypeAction } from "@/components/admin/branch-type-action";
 
 function fmtDate(d: Date | null | undefined) {
   if (!d) return "—";
@@ -174,8 +175,10 @@ export default async function TenantDetailPage({
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Code</TableHead>
+                <TableHead>Role</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead className="text-right">Created</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -186,7 +189,17 @@ export default async function TenantDetailPage({
                   <TableCell className="text-sm text-muted-foreground">
                     {b.isHeadOffice ? "Head office" : "Branch"}
                   </TableCell>
+                  <TableCell className="text-sm text-foreground capitalize">
+                    {b.type}
+                  </TableCell>
                   <TableCell className="text-right text-sm text-muted-foreground">{fmtDate(b.createdAt)}</TableCell>
+                  <TableCell className="text-right">
+                    <BranchTypeAction
+                      branchId={b.id}
+                      branchName={b.name}
+                      currentType={b.type}
+                    />
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

@@ -47,6 +47,7 @@ export type BranchSummaryProps = {
     email: string | null;
     isHeadOffice: boolean;
     isActive: boolean;
+    type: "school" | "college";
   };
   stats: {
     students: number;
@@ -100,6 +101,7 @@ export function BranchSummary({ branch, stats }: BranchSummaryProps) {
                 Head office
               </span>
             )}
+            <BranchTypeBadge type={branch.type} />
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
             {branch.address ?? "No address on file."}
@@ -237,6 +239,22 @@ function StatusPill({ active }: { active: boolean }) {
       )}
     >
       {active ? "Active" : "Archived"}
+    </span>
+  );
+}
+
+function BranchTypeBadge({ type }: { type: "school" | "college" }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium ring-1 ring-inset",
+        type === "college"
+          ? "bg-info-bg text-info-fg ring-info/20"
+          : "bg-primary-100 text-primary-700 ring-primary-200",
+      )}
+      title="Branch type. Determines voucher behaviour: schools use single-payment vouchers; colleges support installment plans."
+    >
+      {type === "college" ? "College" : "School"}
     </span>
   );
 }

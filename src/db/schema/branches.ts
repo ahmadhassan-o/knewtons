@@ -1,9 +1,14 @@
 // A physical location within an institution. Most operational tables (students,
 // fees, attendance) will key off branch_id in addition to institution_id.
-import { pgTable, text, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, pgEnum } from "drizzle-orm/pg-core";
 import { createId } from "@paralleldrive/cuid2";
 import { institutions } from "./institutions";
 import { users } from "./auth";
+
+// Schools track per-month unpaid receipts; colleges support installment
+// plans (monthly / quarterly / custom). Locked at branch create — only
+// super admin can change after the fact.
+export const branchTypeEnum = pgEnum("branch_type", ["school", "college"]);
 
 export const branches = pgTable("branches", {
   id: text("id").primaryKey().$defaultFn(() => createId()),
@@ -11,6 +16,7 @@ export const branches = pgTable("branches", {
     .notNull()
     .references(() => institutions.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
+  type: branchTypeEnum("type").notNull().default("school"),
   // Short code, owner-editable. Auto-generated from the branch name on
   // create ("Johar Town" → "JT") but the owner can override; nothing else
   // depends on the value being unique within an institution today.

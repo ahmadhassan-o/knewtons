@@ -11,6 +11,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,6 +33,7 @@ type Branch = {
   phone: string | null;
   email: string | null;
   headUserId: string | null;
+  type?: "school" | "college";
 };
 
 const codeSchema = z
@@ -49,8 +51,9 @@ const formSchema = z.object({
   phone: z.string().trim().max(40).optional().or(z.literal("")),
   email: z.string().email().optional().or(z.literal("")),
   headUserId: z.string().nullable().optional(),
+  type: z.enum(["school", "college"]).default("school"),
 });
-type FormValues = z.infer<typeof formSchema>;
+type FormValues = z.input<typeof formSchema>;
 
 function deriveCode(name: string): string {
   return (
@@ -97,6 +100,7 @@ export function BranchDialog({
       phone: branch?.phone ?? "",
       email: branch?.email ?? "",
       headUserId: branch?.headUserId ?? null,
+      type: branch?.type ?? "school",
     },
   });
 
@@ -111,6 +115,7 @@ export function BranchDialog({
         phone: branch?.phone ?? "",
         email: branch?.email ?? "",
         headUserId: branch?.headUserId ?? null,
+        type: branch?.type ?? "school",
       });
     }
   }, [open, branch, reset]);
@@ -118,6 +123,7 @@ export function BranchDialog({
   const watchedHead = watch("headUserId");
   const watchedName = watch("name");
   const watchedCode = watch("code");
+  const watchedType = watch("type");
 
   async function onSubmit(values: FormValues) {
     try {
@@ -130,10 +136,12 @@ export function BranchDialog({
         headUserId: values.headUserId ?? null,
       };
       if (isEdit && branch) {
+        // Edit path — branch.update doesn't accept type today; type
+        // changes are super-admin only and live on /admin/tenants.
         await update.mutateAsync({ id: branch.id, ...payload });
         toast.success("Branch updated.");
       } else {
-        await create.mutateAsync(payload);
+        await create.mutateAsync({ ...payload, type: values.type });
         toast.success("Branch added.");
       }
       onOpenChange(false);
@@ -193,6 +201,39 @@ export function BranchDialog({
               className="min-h-[60px] w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 aria-invalid:border-danger"
             />
           </Field>
+
+          {!isEdit && (
+            <Field
+              label="Type"
+              hint="Schools track per-month unpaid receipts; colleges support installment plans. Cannot be changed without super admin override."
+              error={errors.type?.message}
+            >
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { v: "school", label: "School" },
+                    { v: "college", label: "College" },
+                  ] as const
+                ).map((o) => (
+                  <button
+                    key={o.v}
+                    type="button"
+                    onClick={() =>
+                      setValue("type", o.v, { shouldDirty: true })
+                    }
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-sm font-medium transition",
+                      watchedType === o.v
+                        ? "border-primary-600 bg-primary-50 text-primary-700"
+                        : "border-border-soft bg-card text-muted-foreground hover:border-primary-200",
+                    )}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </Field>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Phone" hint="Optional" error={errors.phone?.message}>

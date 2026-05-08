@@ -70,6 +70,7 @@ const branchInfoSchema = z
     phone: z.string().trim().max(40).optional().or(z.literal("")),
     email: z.string().email("Enter a valid email").optional().or(z.literal("")),
     headUserId: z.string().nullable().optional(),
+    type: z.enum(["school", "college"]).default("school"),
     loginEmail: z
       .string()
       .email("Enter a valid email for branch sign-in")
@@ -79,7 +80,7 @@ const branchInfoSchema = z
       .min(8, "At least 8 characters")
       .max(200),
   });
-type BranchInfoValues = z.infer<typeof branchInfoSchema>;
+type BranchInfoValues = z.input<typeof branchInfoSchema>;
 
 function deriveCode(name: string): string {
   return (
@@ -269,6 +270,7 @@ function Step1BranchInfo({
       phone: "",
       email: "",
       headUserId: null,
+      type: "school",
       loginEmail: "",
       loginPassword: "",
     },
@@ -277,6 +279,7 @@ function Step1BranchInfo({
   const watchedHead = form.watch("headUserId");
   const watchedName = form.watch("name");
   const watchedCode = form.watch("code");
+  const watchedType = form.watch("type");
 
   async function onSubmit(values: BranchInfoValues) {
     try {
@@ -287,6 +290,7 @@ function Step1BranchInfo({
         phone: values.phone || undefined,
         email: values.email || undefined,
         headUserId: values.headUserId ?? null,
+        type: values.type,
         loginEmail: values.loginEmail,
         loginPassword: values.loginPassword,
       });
@@ -357,6 +361,37 @@ function Step1BranchInfo({
             placeholder="Block J, Johar Town, Lahore"
             className="min-h-[60px] w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 aria-invalid:border-danger"
           />
+        </Field>
+
+        <Field
+          label="Type"
+          hint="Schools track per-month unpaid receipts; colleges support installment plans (monthly, quarterly, custom). This cannot be changed later without super admin override."
+          error={form.formState.errors.type?.message}
+        >
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { v: "school", label: "School" },
+                { v: "college", label: "College" },
+              ] as const
+            ).map((o) => (
+              <button
+                key={o.v}
+                type="button"
+                onClick={() =>
+                  form.setValue("type", o.v, { shouldDirty: true })
+                }
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-sm font-medium transition",
+                  watchedType === o.v
+                    ? "border-primary-600 bg-primary-50 text-primary-700"
+                    : "border-border-soft bg-card text-muted-foreground hover:border-primary-200",
+                )}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">

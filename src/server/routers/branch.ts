@@ -7,12 +7,16 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
-import { router, tenantProcedure } from "../trpc";
+import { router, tenantProcedure, platformAdminProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
+import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
 import { users, accounts } from "@/db/schema/auth";
+import { auditLogs } from "@/db/schema/audit";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
+
+const branchTypeZ = z.enum(["school", "college"]);
 
 const codeSchema = z
   .string()
@@ -257,6 +261,10 @@ export const branchRouter = router({
         phone: z.string().trim().max(40).optional().or(z.literal("")),
         email: z.string().email().optional().or(z.literal("")),
         headUserId: z.string().min(1).nullable().optional(),
+        // School (default) tracks per-month unpaid receipts; college
+        // unlocks installment plans on vouchers. Locked at create —
+        // only the platform admin can change it later.
+        type: branchTypeZ.default("school"),
         // Optional sign-in credentials. Both must be present together
         // for a service user to be minted; either alone is rejected.
         loginEmail: z.string().email().optional(),
@@ -299,6 +307,7 @@ export const branchRouter = router({
           phone: input.phone || null,
           email: input.email || null,
           headUserId: input.headUserId ?? null,
+          type: input.type,
           isHeadOffice: false,
           isActive: true,
         })
@@ -607,6 +616,67 @@ export const branchRouter = router({
         branchId: branch.id,
       });
       return { ok: true };
+    }),
+
+  // Platform admin only — overrides the branch type lock-down. Used
+  // when a tenant initially picked the wrong kind. Audit-logged with
+  // from/to so the change is traceable.
+  setType: platformAdminProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        type: branchTypeZ,
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [existing] = await ctx.db
+        .select({
+          branch: branches,
+          institutionId: institutions.id,
+          institutionName: institutions.name,
+        })
+        .from(branches)
+        .innerJoin(institutions, eq(institutions.id, branches.institutionId))
+        .where(eq(branches.id, input.branchId))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+
+      if (existing.branch.type === input.type) {
+        return existing.branch;
+      }
+
+      const [updated] = await ctx.db
+        .update(branches)
+        .set({ type: input.type, updatedAt: new Date() })
+        .where(eq(branches.id, input.branchId))
+        .returning();
+
+      // Platform admin actions don't carry a membership row, so we
+      // bypass logAction (which needs currentMembership) and insert
+      // directly with a 'platform_admin' role snapshot.
+      try {
+        await ctx.db.insert(auditLogs).values({
+          institutionId: existing.institutionId,
+          branchId: input.branchId,
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? null,
+          userRole: "platform_admin",
+          action: "branch.type_changed",
+          entityType: "branch",
+          entityId: input.branchId,
+          entityLabel: existing.branch.name,
+          detailsJson: JSON.stringify({
+            from: existing.branch.type,
+            to: input.type,
+            institutionName: existing.institutionName,
+          }),
+        });
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error("[audit] branch.type_changed log failed", e);
+      }
+
+      return updated;
     }),
 
   toggleLogin: tenantProcedure

@@ -22,8 +22,10 @@ import {
   pgEnum,
   numeric,
   date,
+  index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 import { branches } from "./branches";
 import { students } from "./people";
@@ -46,6 +48,26 @@ export const paymentMethodEnum = pgEnum("payment_method", [
   "online_kuickpay",
   "card",
   "other",
+]);
+
+// Plan kind: 'full' = single payable voucher (school behaviour, also
+// the legal default for any branch). Monthly / quarterly / custom are
+// available only on branches with type='college'; the voucher router
+// validates that.
+export const voucherPlanTypeEnum = pgEnum("voucher_plan_type", [
+  "full",
+  "monthly",
+  "quarterly",
+  "custom",
+]);
+
+// Status for a child installment row. Mirrors voucher_status but
+// scoped to a single installment.
+export const feeInstallmentStatusEnum = pgEnum("fee_installment_status", [
+  "unpaid",
+  "paid",
+  "overdue",
+  "cancelled",
 ]);
 
 export const vouchers = pgTable(
@@ -74,6 +96,12 @@ export const vouchers = pgTable(
       .notNull()
       .default("0"),
     status: voucherStatusEnum("status").notNull().default("draft"),
+    // 'full' (default) = a single payable voucher (school + college
+    // full-pay path). monthly / quarterly / custom mean the voucher
+    // is split into N child fee_installments; recompute logic walks
+    // the children when present.
+    planType: voucherPlanTypeEnum("plan_type").notNull().default("full"),
+    totalInstallments: integer("total_installments").notNull().default(1),
     kuickpayId: text("kuickpay_id"),
     notes: text("notes"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
@@ -152,9 +180,52 @@ export const payments = pgTable("payments", {
     .defaultNow(),
 });
 
+// Child rows for installment plans (college branches only). One parent
+// voucher fans out into N fee_installments; payments target a specific
+// installment instead of the parent voucher when these rows exist.
+export const feeInstallments = pgTable(
+  "fee_installments",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    voucherId: text("voucher_id")
+      .notNull()
+      .references(() => vouchers.id, { onDelete: "cascade" }),
+    installmentNo: integer("installment_no").notNull(),
+    amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+    dueDate: date("due_date").notNull(),
+    status: feeInstallmentStatusEnum("status").notNull().default("unpaid"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    paidAmount: numeric("paid_amount", { precision: 10, scale: 2 })
+      .notNull()
+      .default("0"),
+    receiptNo: text("receipt_no"),
+    kuickpayPsid: text("kuickpay_psid"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("fee_installments_voucher_no_uniq").on(
+      table.voucherId,
+      table.installmentNo,
+    ),
+    index("fee_installments_voucher_idx").on(table.voucherId),
+    // Partial index for cron lookups — only walk rows that could need
+    // a reminder, ignoring paid / cancelled rows entirely.
+    index("fee_installments_due_date_status_idx")
+      .on(table.dueDate, table.status)
+      .where(sql`status in ('unpaid', 'overdue')`),
+  ],
+);
+
 export type Voucher = typeof vouchers.$inferSelect;
 export type NewVoucher = typeof vouchers.$inferInsert;
 export type VoucherLine = typeof voucherLines.$inferSelect;
 export type NewVoucherLine = typeof voucherLines.$inferInsert;
 export type Payment = typeof payments.$inferSelect;
 export type NewPayment = typeof payments.$inferInsert;
+export type FeeInstallment = typeof feeInstallments.$inferSelect;
+export type NewFeeInstallment = typeof feeInstallments.$inferInsert;
