@@ -117,6 +117,10 @@ export async function fireAbsenceAlerts(input: {
 
     const dispatches: AutoTriggerInput[] = [];
     for (const student of studentRows) {
+      // Phase J — skip soft-deleted students. Their attendance rows
+      // exist for the audit trail but the parents shouldn't receive
+      // alerts for an archived child.
+      if (student.deletedAt) continue;
       const guardian = guardianByStudent.get(student.id);
       if (!guardian) continue;
       const body = interpolateTemplate(tpl.bodyTemplate, {

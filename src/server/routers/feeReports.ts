@@ -221,17 +221,21 @@ export const feeReportsRouter = router({
             ${vouchers.studentId} as student_id,
             (${vouchers.payableAmount} - ${vouchers.paidAmount})::numeric as outstanding
           from ${vouchers}
+          inner join ${students} as v_st on v_st.id = ${vouchers.studentId}
           where ${vouchers.branchId} = ${input.branchId}
             and ${vouchers.planType} = 'full'
             and ${vouchers.status} not in ('paid','cancelled')
+            and v_st.deleted_at is null
           union all
           select
             ${vouchers.studentId} as student_id,
             (${feeInstallments.amount} - ${feeInstallments.paidAmount})::numeric as outstanding
           from ${feeInstallments}
           inner join ${vouchers} on ${vouchers.id} = ${feeInstallments.voucherId}
+          inner join ${students} as i_st on i_st.id = ${vouchers.studentId}
           where ${vouchers.branchId} = ${input.branchId}
             and ${feeInstallments.status} in ('unpaid','overdue')
+            and i_st.deleted_at is null
         )
         select
           ${classes.id}                                 as "classId",
@@ -253,9 +257,11 @@ export const feeReportsRouter = router({
             ${vouchers.id}        as item_id,
             (${vouchers.payableAmount} - ${vouchers.paidAmount})::numeric as outstanding
           from ${vouchers}
+          inner join ${students} as v_st on v_st.id = ${vouchers.studentId}
           where ${vouchers.branchId} = ${input.branchId}
             and ${vouchers.planType} = 'full'
             and ${vouchers.status} not in ('paid','cancelled')
+            and v_st.deleted_at is null
           union all
           select
             ${vouchers.studentId} as student_id,
@@ -263,8 +269,10 @@ export const feeReportsRouter = router({
             (${feeInstallments.amount} - ${feeInstallments.paidAmount})::numeric as outstanding
           from ${feeInstallments}
           inner join ${vouchers} on ${vouchers.id} = ${feeInstallments.voucherId}
+          inner join ${students} as i_st on i_st.id = ${vouchers.studentId}
           where ${vouchers.branchId} = ${input.branchId}
             and ${feeInstallments.status} in ('unpaid','overdue')
+            and i_st.deleted_at is null
         )
         select
           ${students.id}        as "studentId",
@@ -357,10 +365,12 @@ export const feeReportsRouter = router({
             (current_date - ${vouchers.dueDate}::date)::int as days_overdue,
             (${vouchers.payableAmount} - ${vouchers.paidAmount})::numeric as outstanding
           from ${vouchers}
+          inner join ${students} on ${students.id} = ${vouchers.studentId}
           where ${vouchers.branchId} = ${input.branchId}
             and ${vouchers.planType} = 'full'
             and ${vouchers.status} not in ('paid','cancelled')
             and ${vouchers.dueDate} < current_date
+            and ${students.deletedAt} is null
         ),
         inst_due as (
           select
@@ -370,9 +380,11 @@ export const feeReportsRouter = router({
             (${feeInstallments.amount} - ${feeInstallments.paidAmount})::numeric as outstanding
           from ${feeInstallments}
           inner join ${vouchers} on ${vouchers.id} = ${feeInstallments.voucherId}
+          inner join ${students} on ${students.id} = ${vouchers.studentId}
           where ${vouchers.branchId} = ${input.branchId}
             and ${feeInstallments.status} in ('unpaid','overdue')
             and ${feeInstallments.dueDate} < current_date
+            and ${students.deletedAt} is null
         ),
         combined as (
           select * from full_due union all select * from inst_due

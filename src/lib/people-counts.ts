@@ -2,7 +2,7 @@
 // Inquiries tabs) and the staff card on the dashboard. Three small
 // COUNT(*) queries — cheap enough to run on every landing-page render
 // so the badges always reflect the latest state.
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import type { DB } from "@/db";
 import { students, staff, admissionInquiries } from "@/db/schema/people";
 
@@ -32,6 +32,9 @@ export async function getPeopleTabCounts(
         and(
           eq(students.branchId, branchId),
           eq(students.admissionStatus, "enrolled"),
+          // Phase J: soft-deleted students aren't counted in the
+          // active-tab badge.
+          isNull(students.deletedAt),
         ),
       )
       .then((r) => r[0]),
@@ -39,7 +42,11 @@ export async function getPeopleTabCounts(
       .select({ n: count() })
       .from(staff)
       .where(
-        and(eq(staff.institutionId, institutionId), eq(staff.branchId, branchId)),
+        and(
+          eq(staff.institutionId, institutionId),
+          eq(staff.branchId, branchId),
+          isNull(staff.deletedAt),
+        ),
       )
       .then((r) => r[0]),
     database

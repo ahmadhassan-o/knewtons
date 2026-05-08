@@ -14,7 +14,7 @@
 // runaway device hammering the DB. Distributed-deploy hardening
 // (Redis-based limit) lives in Phase D.
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { branches } from "@/db/schema/branches";
 import { students } from "@/db/schema/people";
@@ -104,6 +104,7 @@ export async function POST(req: NextRequest) {
       and(
         eq(students.branchId, device.branchId),
         eq(students.id, studentIdOrGr),
+        isNull(students.deletedAt),
       ),
     )
     .limit(1);
@@ -115,6 +116,7 @@ export async function POST(req: NextRequest) {
         and(
           eq(students.branchId, device.branchId),
           eq(students.grNumber, studentIdOrGr),
+          isNull(students.deletedAt),
         ),
       )
       .limit(1);
@@ -170,6 +172,7 @@ export async function POST(req: NextRequest) {
         and(
           eq(students.currentSectionId, target.currentSectionId),
           eq(students.admissionStatus, "enrolled"),
+          isNull(students.deletedAt),
         ),
       );
     session = await db.transaction(async (tx) => {

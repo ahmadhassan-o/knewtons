@@ -3,7 +3,7 @@
 // is published — corrections must go through unpublishResults first.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { institutions } from "@/db/schema/institutions";
@@ -122,6 +122,7 @@ export const marksRouter = router({
           and(
             eq(students.currentClassId, input.classId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         )
         .orderBy(asc(students.rollNumber), asc(students.firstName));

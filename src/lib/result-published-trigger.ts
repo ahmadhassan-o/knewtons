@@ -115,6 +115,8 @@ export async function fireResultPublishedAlerts(input: {
       const student = studentById.get(r.studentId);
       const guardian = guardianByStudent.get(r.studentId);
       if (!student || !guardian) continue;
+      // Phase J — skip soft-deleted students.
+      if (student.deletedAt) continue;
       const klass = classById.get(r.classId);
       const body = interpolateTemplate(tpl.bodyTemplate, {
         studentName: `${student.firstName} ${student.lastName}`,

@@ -21,8 +21,10 @@ import {
   date,
   pgEnum,
   numeric,
+  index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 import { institutions } from "./institutions";
 import { branches } from "./branches";
@@ -137,6 +139,14 @@ export const students = pgTable(
     medicalNotes: text("medical_notes"),
     emergencyContact: text("emergency_contact"),
     pickupAuthorized: text("pickup_authorized").array(),
+    // Phase J — soft delete. A non-null deleted_at hides the row from
+    // every default-listing query (lists, vouchers, attendance rosters,
+    // reports, auto triggers). Restoration clears these columns.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedByUserId: text("deleted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    deleteReason: text("delete_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -149,6 +159,11 @@ export const students = pgTable(
       table.currentSectionId,
       table.rollNumber,
     ),
+    // Hot path is "alive students" — a partial index on deleted_at IS
+    // NULL keeps lookups against active rosters cheap.
+    index("students_deleted_at_idx")
+      .on(table.deletedAt)
+      .where(sql`deleted_at is null`),
   ],
 );
 
@@ -193,45 +208,62 @@ export const studentGuardians = pgTable(
   ],
 );
 
-export const staff = pgTable("staff", {
-  id: text("id").primaryKey().$defaultFn(() => createId()),
-  institutionId: text("institution_id")
-    .notNull()
-    .references(() => institutions.id, { onDelete: "cascade" }),
-  branchId: text("branch_id").references(() => branches.id, {
-    onDelete: "set null",
-  }),
-  // Linked user account when the staff member needs to sign in (teachers,
-  // class teachers, branch admins, accountants, etc). Janitors and other
-  // non-login staff leave this null.
-  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
-  staffIdNumber: text("staff_id_number").notNull(),
-  cnic: text("cnic"),
-  firstName: text("first_name").notNull(),
-  lastName: text("last_name").notNull(),
-  dateOfBirth: date("date_of_birth"),
-  gender: genderEnum("gender"),
-  phonePrimary: text("phone_primary").notNull(),
-  phoneSecondary: text("phone_secondary"),
-  email: text("email"),
-  address: text("address"),
-  photoUrl: text("photo_url"),
-  designation: text("designation").notNull(),
-  department: text("department"),
-  isTeaching: boolean("is_teaching").notNull().default(true),
-  qualifications: text("qualifications"),
-  joiningDate: date("joining_date").notNull(),
-  employmentStatus: employmentStatusEnum("employment_status")
-    .notNull()
-    .default("active"),
-  // Salary / bank details are sensitive — surface only to roles with HR
-  // permission. Encryption-at-rest TODO when payroll lands.
-  salary: numeric("salary", { precision: 10, scale: 2 }),
-  bankAccount: text("bank_account"),
-  emergencyContact: text("emergency_contact"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const staff = pgTable(
+  "staff",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    institutionId: text("institution_id")
+      .notNull()
+      .references(() => institutions.id, { onDelete: "cascade" }),
+    branchId: text("branch_id").references(() => branches.id, {
+      onDelete: "set null",
+    }),
+    // Linked user account when the staff member needs to sign in (teachers,
+    // class teachers, branch admins, accountants, etc). Janitors and other
+    // non-login staff leave this null.
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    staffIdNumber: text("staff_id_number").notNull(),
+    cnic: text("cnic"),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    dateOfBirth: date("date_of_birth"),
+    gender: genderEnum("gender"),
+    phonePrimary: text("phone_primary").notNull(),
+    phoneSecondary: text("phone_secondary"),
+    email: text("email"),
+    address: text("address"),
+    photoUrl: text("photo_url"),
+    designation: text("designation").notNull(),
+    department: text("department"),
+    isTeaching: boolean("is_teaching").notNull().default(true),
+    qualifications: text("qualifications"),
+    joiningDate: date("joining_date").notNull(),
+    employmentStatus: employmentStatusEnum("employment_status")
+      .notNull()
+      .default("active"),
+    // Salary / bank details are sensitive — surface only to roles with HR
+    // permission. Encryption-at-rest TODO when payroll lands.
+    salary: numeric("salary", { precision: 10, scale: 2 }),
+    bankAccount: text("bank_account"),
+    emergencyContact: text("emergency_contact"),
+    // Phase J — soft delete. Mirror of the students columns. A
+    // non-null deleted_at hides the row from listings; restore clears
+    // it. We also deactivate any memberships for the linked user
+    // (mirroring staff.changeStatus → resigned/terminated).
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedByUserId: text("deleted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    deleteReason: text("delete_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("staff_deleted_at_idx")
+      .on(table.deletedAt)
+      .where(sql`deleted_at is null`),
+  ],
+);
 
 export const studentClasses = pgTable(
   "student_classes",

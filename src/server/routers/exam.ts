@@ -4,7 +4,7 @@
 // rows are created/updated; everything else reads them.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { classes } from "@/db/schema/classes";
@@ -193,6 +193,7 @@ export const examRouter = router({
               and(
                 inArray(students.currentClassId, allClassIds),
                 eq(students.admissionStatus, "enrolled"),
+                isNull(students.deletedAt),
               ),
             )
         : [];
@@ -615,6 +616,7 @@ export const examRouter = router({
           and(
             inArray(students.currentClassId, classIds),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         );
 

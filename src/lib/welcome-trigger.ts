@@ -46,6 +46,9 @@ export async function fireWelcomeTrigger(input: {
       .where(eq(students.id, input.studentId))
       .limit(1);
     if (!student) return;
+    // Phase J — never fire welcome for an archived (soft-deleted)
+    // student. Restoring them does not retroactively trigger this.
+    if (student.deletedAt) return;
 
     const guardianRows = await input.db
       .select({ guardian: guardians })

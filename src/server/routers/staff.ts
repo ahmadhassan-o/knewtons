@@ -9,7 +9,7 @@
 // members; HR holds manage_team in the matrix.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { customAlphabet } from "nanoid";
 import { router, tenantProcedure } from "../trpc";
@@ -20,6 +20,8 @@ import { memberships } from "@/db/schema/memberships";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { generateStaffIdNumber } from "@/lib/staff-helpers";
 import { logAction } from "@/lib/audit";
+
+export const staffNotDeleted = isNull(staff.deletedAt);
 
 const generatePassword = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 16);
 
@@ -37,11 +39,17 @@ async function getStaffInTenant(
   database: typeof import("@/db").db,
   institutionId: string,
   staffId: string,
+  options: { includeDeleted?: boolean } = {},
 ) {
+  const conditions = [
+    eq(staff.id, staffId),
+    eq(staff.institutionId, institutionId),
+  ];
+  if (!options.includeDeleted) conditions.push(staffNotDeleted);
   const [row] = await database
     .select()
     .from(staff)
-    .where(and(eq(staff.id, staffId), eq(staff.institutionId, institutionId)))
+    .where(and(...conditions))
     .limit(1);
   return row ?? null;
 }
@@ -70,6 +78,10 @@ export const staffRouter = router({
           isTeaching: z.boolean().optional(),
           employmentStatus: employmentStatusEnum.optional(),
           search: z.string().trim().min(1).max(100).optional(),
+          // Phase J: soft-delete-aware. Default false hides archived
+          // staff. deletedOnly=true is for the archive page.
+          includeDeleted: z.boolean().default(false),
+          deletedOnly: z.boolean().default(false),
         })
         .optional(),
     )
@@ -77,6 +89,11 @@ export const staffRouter = router({
       requirePermission(ctx.currentMembership.role as Role, "view_students");
 
       const conditions = [eq(staff.institutionId, ctx.currentInstitution.id)];
+      if (input?.deletedOnly) {
+        conditions.push(sql`${staff.deletedAt} is not null`);
+      } else if (!input?.includeDeleted) {
+        conditions.push(staffNotDeleted);
+      }
       if (input?.branchId) conditions.push(eq(staff.branchId, input.branchId));
       if (input?.isTeaching !== undefined)
         conditions.push(eq(staff.isTeaching, input.isTeaching));
@@ -433,5 +450,158 @@ export const staffRouter = router({
         });
       }
       return result;
+    }),
+
+  // Phase J — soft delete. Mirrors student.softDelete. We also
+  // deactivate every membership for the linked user inside this
+  // institution (same as staff.changeStatus → resigned/terminated)
+  // so a deleted staff member can no longer sign in.
+  softDelete: tenantProcedure
+    .input(
+      z.object({
+        staffId: z.string().min(1),
+        reason: z.string().trim().max(500).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_team");
+
+      const found = await getStaffInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.staffId,
+        { includeDeleted: true },
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      if (found.deletedAt) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Staff member is already archived.",
+        });
+      }
+      if (
+        ctx.currentMembership.branchId &&
+        ctx.currentMembership.branchId !== found.branchId &&
+        ctx.currentMembership.role !== "owner"
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only archive staff in your own branch.",
+        });
+      }
+
+      const updated = await ctx.db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(staff)
+          .set({
+            deletedAt: new Date(),
+            deletedByUserId: ctx.user.id,
+            deleteReason: input.reason ?? null,
+            updatedAt: new Date(),
+          })
+          .where(eq(staff.id, input.staffId))
+          .returning();
+
+        if (found.userId) {
+          await tx
+            .update(memberships)
+            .set({ isActive: false })
+            .where(
+              and(
+                eq(memberships.userId, found.userId),
+                eq(memberships.institutionId, ctx.currentInstitution.id),
+              ),
+            );
+        }
+
+        return row;
+      });
+
+      await logAction({
+        ctx,
+        action: "staff.deleted",
+        entityType: "staff",
+        entityId: found.id,
+        entityLabel: `${found.firstName} ${found.lastName}`,
+        branchId: found.branchId,
+        details: {
+          staffIdNumber: found.staffIdNumber,
+          reason: input.reason ?? null,
+        },
+      });
+
+      return updated;
+    }),
+
+  restore: tenantProcedure
+    .input(z.object({ staffId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_team");
+
+      const found = await getStaffInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.staffId,
+        { includeDeleted: true },
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!found.deletedAt) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Staff member is not archived.",
+        });
+      }
+      if (
+        ctx.currentMembership.branchId &&
+        ctx.currentMembership.branchId !== found.branchId &&
+        ctx.currentMembership.role !== "owner"
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only restore staff in your own branch.",
+        });
+      }
+
+      const updated = await ctx.db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(staff)
+          .set({
+            deletedAt: null,
+            deletedByUserId: null,
+            deleteReason: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(staff.id, input.staffId))
+          .returning();
+
+        // Re-activate memberships for the linked user — only the ones
+        // we likely deactivated on softDelete (and only if the staff
+        // member's employment status is active).
+        if (found.userId && found.employmentStatus === "active") {
+          await tx
+            .update(memberships)
+            .set({ isActive: true })
+            .where(
+              and(
+                eq(memberships.userId, found.userId),
+                eq(memberships.institutionId, ctx.currentInstitution.id),
+              ),
+            );
+        }
+
+        return row;
+      });
+
+      await logAction({
+        ctx,
+        action: "staff.restored",
+        entityType: "staff",
+        entityId: found.id,
+        entityLabel: `${found.firstName} ${found.lastName}`,
+        branchId: found.branchId,
+        details: { staffIdNumber: found.staffIdNumber },
+      });
+
+      return updated;
     }),
 });

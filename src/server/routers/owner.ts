@@ -2,7 +2,7 @@
 // /dashboard and the per-branch table beneath. Owner role only — these
 // queries roll up data across every branch in the institution.
 import { z } from "zod";
-import { and, asc, between, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, between, eq, inArray, isNull, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
@@ -79,6 +79,7 @@ export const ownerRouter = router({
           and(
             inArray(students.branchId, branchIds),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         ),
       ctx.db
@@ -193,6 +194,7 @@ export const ownerRouter = router({
           and(
             inArray(students.branchId, branchIds),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         )
         .groupBy(students.branchId),
@@ -568,6 +570,7 @@ export const ownerRouter = router({
           and(
             inArray(students.branchId, branchIds),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         )
         .groupBy(students.branchId);
@@ -599,6 +602,7 @@ export const ownerRouter = router({
           and(
             inArray(students.branchId, branchIds),
             sql`${students.createdAt} >= ${periodStartIso}::date`,
+            isNull(students.deletedAt),
           ),
         )
         .groupBy(students.branchId);
@@ -706,6 +710,7 @@ export const ownerRouter = router({
               inArray(students.branchId, branchIds),
               sql`${students.createdAt} >= ${startIso}::date`,
               sql`${students.createdAt} <= ${endIso}::date + interval '1 day'`,
+              isNull(students.deletedAt),
             ),
           )
           .groupBy(sql`to_char(${students.createdAt}, 'YYYY-MM')`),

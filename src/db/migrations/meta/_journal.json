@@ -134,6 +134,13 @@
       "when": 1778236987909,
       "tag": "0018_outgoing_tusk",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1778242511528,
+      "tag": "0019_right_black_cat",
+      "breakpoints": true
     }
   ]
 }

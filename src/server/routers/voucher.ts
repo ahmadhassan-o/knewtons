@@ -5,7 +5,7 @@
 // need manage_fees.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { classes, sections } from "@/db/schema/classes";
@@ -134,6 +134,8 @@ async function resolveScopedStudents(
   const conditions = [
     eq(students.branchId, input.branchId),
     eq(students.admissionStatus, "enrolled"),
+    // Phase J — soft-deleted students never enter the voucher scope.
+    isNull(students.deletedAt),
   ];
   if (input.scope === "class") {
     if (!input.classId)
@@ -418,7 +420,13 @@ export const voucherRouter = router({
         input.branchId,
       );
 
-      const conditions = [eq(vouchers.branchId, input.branchId)];
+      const conditions = [
+        eq(vouchers.branchId, input.branchId),
+        // Hide vouchers belonging to soft-deleted students from the
+        // active list. The vouchers themselves still exist for audit
+        // and recovery; they re-appear if the student is restored.
+        isNull(students.deletedAt),
+      ];
       if (input.statuses && input.statuses.length > 0) {
         conditions.push(inArray(vouchers.status, input.statuses));
       } else if (input.status) {

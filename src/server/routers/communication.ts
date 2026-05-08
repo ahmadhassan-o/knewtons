@@ -14,6 +14,7 @@ import {
   ilike,
   inArray,
   isNotNull,
+  isNull,
   lte,
   or,
   sql,
@@ -419,6 +420,7 @@ export const communicationRouter = router({
           and(
             eq(students.currentClassId, input.classId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         );
 
@@ -537,6 +539,7 @@ export const communicationRouter = router({
           and(
             eq(students.currentSectionId, input.sectionId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         );
 
@@ -631,6 +634,7 @@ export const communicationRouter = router({
           and(
             eq(students.branchId, input.branchId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         );
       const map = await primaryGuardiansFor(
@@ -1069,6 +1073,7 @@ export const communicationRouter = router({
                 eq(branches.institutionId, settings.institutionId),
                 eq(vouchers.planType, "full"),
                 eq(vouchers.dueDate, targetIso),
+                isNull(students.deletedAt),
                 or(
                   eq(vouchers.status, "issued"),
                   eq(vouchers.status, "partially_paid"),
@@ -1094,6 +1099,7 @@ export const communicationRouter = router({
               and(
                 eq(branches.institutionId, settings.institutionId),
                 eq(feeInstallments.dueDate, targetIso),
+                isNull(students.deletedAt),
                 or(
                   eq(feeInstallments.status, "unpaid"),
                   eq(feeInstallments.status, "overdue"),

@@ -10,7 +10,7 @@
 // receptionist; teachers / class_teachers see students but can't mutate.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { classes, sections } from "@/db/schema/classes";
@@ -24,6 +24,11 @@ import {
 } from "@/db/schema/people";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
+
+// Phase J: a single source of truth for the soft-delete filter used
+// by every default listing of students. Importing the SQL fragment
+// keeps callers honest and lets greppers find every site.
+export const studentNotDeleted = isNull(students.deletedAt);
 import { fireWelcomeTrigger } from "@/lib/welcome-trigger";
 import {
   detectSiblings,
@@ -91,17 +96,18 @@ async function getStudentInTenant(
   database: typeof import("@/db").db,
   institutionId: string,
   studentId: string,
+  options: { includeDeleted?: boolean } = {},
 ) {
+  const conditions = [
+    eq(students.id, studentId),
+    eq(branches.institutionId, institutionId),
+  ];
+  if (!options.includeDeleted) conditions.push(studentNotDeleted);
   const [row] = await database
     .select({ student: students, branch: branches })
     .from(students)
     .innerJoin(branches, eq(branches.id, students.branchId))
-    .where(
-      and(
-        eq(students.id, studentId),
-        eq(branches.institutionId, institutionId),
-      ),
-    )
+    .where(and(...conditions))
     .limit(1);
   return row ?? null;
 }
@@ -139,6 +145,14 @@ export const studentRouter = router({
         sectionId: z.string().min(1).optional(),
         status: admissionStatusEnum.optional(),
         search: z.string().trim().min(1).max(100).optional(),
+        // Phase J: includeDeleted=true is opt-in for archive views.
+        // Default false means soft-deleted students never leak into
+        // the active roster.
+        includeDeleted: z.boolean().default(false),
+        // When true, the result *only* contains soft-deleted rows —
+        // used by the /students/archive page so it doesn't have to
+        // filter client-side.
+        deletedOnly: z.boolean().default(false),
         limit: z.number().int().positive().max(200).default(50),
         offset: z.number().int().min(0).default(0),
       }),
@@ -154,6 +168,11 @@ export const studentRouter = router({
       if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
 
       const conditions = [eq(students.branchId, input.branchId)];
+      if (input.deletedOnly) {
+        conditions.push(sql`${students.deletedAt} is not null`);
+      } else if (!input.includeDeleted) {
+        conditions.push(studentNotDeleted);
+      }
       if (input.classId) conditions.push(eq(students.currentClassId, input.classId));
       if (input.sectionId)
         conditions.push(eq(students.currentSectionId, input.sectionId));
@@ -285,6 +304,8 @@ export const studentRouter = router({
             // Tenant scope: only return siblings inside the same
             // institution (across branches is fine).
             eq(branches.institutionId, ctx.currentInstitution.id),
+            // Hide soft-deleted siblings from the panel.
+            studentNotDeleted,
           ),
         )
         .orderBy(asc(students.firstName));
@@ -1321,6 +1342,126 @@ export const studentRouter = router({
       }
 
       return { imported, errors, siblingMatches };
+    }),
+
+  // Phase J — soft delete. Records who/when/why; row stays in the DB
+  // so attendance, marks, and fees keep their FK targets. Active list
+  // queries default-filter `deleted_at IS NULL`.
+  softDelete: tenantProcedure
+    .input(
+      z.object({
+        studentId: z.string().min(1),
+        reason: z.string().trim().max(500).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+
+      const found = await getStudentInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.studentId,
+        { includeDeleted: true },
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      if (found.student.deletedAt) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Student is already archived.",
+        });
+      }
+      // Branch admins are constrained to their own branch by the
+      // gate at the page layer, but we re-check here so a direct API
+      // call from outside that branch can't sneak through.
+      if (
+        ctx.currentMembership.branchId &&
+        ctx.currentMembership.branchId !== found.student.branchId &&
+        ctx.currentMembership.role !== "owner"
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only archive students in your own branch.",
+        });
+      }
+
+      const [updated] = await ctx.db
+        .update(students)
+        .set({
+          deletedAt: new Date(),
+          deletedByUserId: ctx.user.id,
+          deleteReason: input.reason ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(students.id, input.studentId))
+        .returning();
+
+      await logAction({
+        ctx,
+        action: "student.deleted",
+        entityType: "student",
+        entityId: found.student.id,
+        entityLabel: `${found.student.firstName} ${found.student.lastName}`,
+        branchId: found.student.branchId,
+        details: {
+          grNumber: found.student.grNumber,
+          reason: input.reason ?? null,
+        },
+      });
+
+      return updated;
+    }),
+
+  restore: tenantProcedure
+    .input(z.object({ studentId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+
+      const found = await getStudentInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.studentId,
+        { includeDeleted: true },
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!found.student.deletedAt) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Student is not archived.",
+        });
+      }
+      if (
+        ctx.currentMembership.branchId &&
+        ctx.currentMembership.branchId !== found.student.branchId &&
+        ctx.currentMembership.role !== "owner"
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only restore students in your own branch.",
+        });
+      }
+
+      const [updated] = await ctx.db
+        .update(students)
+        .set({
+          deletedAt: null,
+          deletedByUserId: null,
+          deleteReason: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(students.id, input.studentId))
+        .returning();
+
+      await logAction({
+        ctx,
+        action: "student.restored",
+        entityType: "student",
+        entityId: found.student.id,
+        entityLabel: `${found.student.firstName} ${found.student.lastName}`,
+        branchId: found.student.branchId,
+        details: { grNumber: found.student.grNumber },
+      });
+
+      return updated;
     }),
 });
 

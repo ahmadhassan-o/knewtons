@@ -16,6 +16,7 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
   lte,
   sql,
 } from "drizzle-orm";
@@ -183,6 +184,7 @@ export const attendanceRouter = router({
           and(
             eq(students.currentSectionId, input.sectionId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         );
 
@@ -536,6 +538,7 @@ export const attendanceRouter = router({
           and(
             inArray(students.currentSectionId, sectionIds),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         )
         .groupBy(students.currentSectionId);
@@ -879,6 +882,7 @@ export const attendanceRouter = router({
           and(
             eq(students.branchId, input.branchId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         );
 
@@ -1087,6 +1091,7 @@ export const attendanceRouter = router({
           and(
             inArray(students.currentSectionId, sectionIds),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         )
         .groupBy(students.currentSectionId);
@@ -1189,6 +1194,7 @@ export const attendanceRouter = router({
           and(
             eq(students.branchId, input.branchId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         );
       if (studentRows.length === 0) return [];
@@ -1410,6 +1416,7 @@ export const attendanceRouter = router({
           and(
             eq(students.currentSectionId, input.sectionId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         )
         .orderBy(asc(students.rollNumber), asc(students.firstName));
@@ -1513,6 +1520,7 @@ export const attendanceRouter = router({
           and(
             eq(students.currentSectionId, input.sectionId),
             eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
           ),
         )
         .orderBy(asc(students.rollNumber), asc(students.firstName));
