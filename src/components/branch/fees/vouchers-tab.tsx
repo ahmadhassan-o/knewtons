@@ -46,6 +46,11 @@ type VoucherStatus =
   | "overdue"
   | "cancelled";
 
+// Pseudo-status used only on the URL for the unpaid-only quick view.
+// Server-side we expand this to a status IN (issued, partially_paid,
+// overdue) clause via voucher.list's `statuses` array.
+const UNPAID_BUCKET = "unpaid";
+
 const PAGE_SIZE = 50;
 
 const STATUS_PILL: Record<VoucherStatus, { label: string; className: string }> = {
@@ -75,8 +80,11 @@ const STATUS_PILL: Record<VoucherStatus, { label: string; className: string }> =
   },
 };
 
-const STATUS_OPTIONS: { value: VoucherStatus | "all"; label: string }[] = [
+type StatusFilter = VoucherStatus | "all" | typeof UNPAID_BUCKET;
+
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All statuses" },
+  { value: UNPAID_BUCKET, label: "Unpaid only" },
   { value: "draft", label: "Draft" },
   { value: "issued", label: "Issued" },
   { value: "paid", label: "Paid" },
@@ -112,7 +120,17 @@ export function VouchersTab({
   const pathname = usePathname() ?? "";
   const params = useSearchParams();
 
-  const status = (params.get("status") ?? "all") as VoucherStatus | "all";
+  // School branches default to the "unpaid only" view because the
+  // operational question they answer is "who hasn't paid yet?".
+  // Colleges show all vouchers because installment plans need the
+  // parent voucher visible regardless of status.
+  const branchQuery = trpc.branch.get.useQuery({ id: branchId });
+  const branchType = branchQuery.data?.type ?? "school";
+  const defaultStatus: StatusFilter =
+    branchType === "school" ? UNPAID_BUCKET : "all";
+
+  const rawStatus = params.get("status");
+  const status: StatusFilter = (rawStatus ?? defaultStatus) as StatusFilter;
   const cycle = params.get("cycle") ?? "";
   const classId = params.get("class") ?? "";
   const sectionId = params.get("section") ?? "";
@@ -154,9 +172,21 @@ export function VouchersTab({
   const selectedClass = allClasses.find((c) => c.id === classId);
   const sections = selectedClass?.sections ?? [];
 
+  // The "unpaid only" pseudo-status maps to issued + partially_paid +
+  // overdue at the API boundary; everything else passes through as a
+  // single status value (or undefined for "all").
+  const unpaidStatuses: VoucherStatus[] = [
+    "issued",
+    "partially_paid",
+    "overdue",
+  ];
   const listQuery = trpc.voucher.list.useQuery({
     branchId,
-    status: status === "all" ? undefined : status,
+    status:
+      status === "all" || status === UNPAID_BUCKET
+        ? undefined
+        : (status as VoucherStatus),
+    statuses: status === UNPAID_BUCKET ? unpaidStatuses : undefined,
     cycle: cycle || undefined,
     classId: classId || undefined,
     sectionId: sectionId || undefined,
@@ -174,7 +204,11 @@ export function VouchersTab({
   const [generateOpen, setGenerateOpen] = React.useState(false);
 
   const anyFilterActive =
-    status !== "all" || !!cycle || !!classId || !!sectionId || !!search;
+    status !== defaultStatus ||
+    !!cycle ||
+    !!classId ||
+    !!sectionId ||
+    !!search;
 
   return (
     <>
@@ -213,7 +247,9 @@ export function VouchersTab({
         />
         <FilterSelect
           value={status}
-          onChange={(v) => setParam("status", v === "all" ? null : v)}
+          onChange={(v) =>
+            setParam("status", v === defaultStatus ? null : v)
+          }
           options={STATUS_OPTIONS.map((o) => ({
             value: o.value,
             label: o.label,

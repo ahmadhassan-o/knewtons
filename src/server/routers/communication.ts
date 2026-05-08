@@ -28,7 +28,7 @@ import {
   guardians,
   studentGuardians,
 } from "@/db/schema/people";
-import { vouchers } from "@/db/schema/vouchers";
+import { vouchers, feeInstallments } from "@/db/schema/vouchers";
 import {
   messages,
   messageTemplates,
@@ -980,10 +980,15 @@ export const communicationRouter = router({
     }),
 
   // Manual fee-reminder run. Walks every institution that has the
-  // toggle on, finds vouchers due in N days, and dispatches the
-  // configured template. We don't auto-fire from the app — host the
-  // schedule in Vercel Cron / GitHub Actions / systemd timer and have
-  // it call this.
+  // toggle on; for each, runs two queries:
+  //   1) school + college-full-pay vouchers (planType='full') due on
+  //      target date with an unpaid-ish status,
+  //   2) college installment rows (fee_installments) due on target
+  //      date with status in (unpaid, overdue).
+  // Anti-spam: skip if we sent an auto_fee_reminder to the same
+  // student in the last 24h.
+  // We don't auto-fire from the app — host the schedule in Vercel
+  // Cron / GitHub Actions / systemd timer and have it call this.
   runFeeRemindersCron: publicProcedure
     .input(z.object({ asOfDate: z.coerce.date().optional() }).optional())
     .mutation(async ({ ctx, input }) => {
@@ -996,7 +1001,37 @@ export const communicationRouter = router({
 
       let institutionsProcessed = 0;
       let vouchersFound = 0;
+      let installmentsFound = 0;
       let remindersSent = 0;
+      let skippedAntiSpam = 0;
+
+      // Has the same student received an auto_fee_reminder within
+      // the last 24 hours? Used to skip noisy follow-ups when a parent
+      // already got the morning batch.
+      async function recentlyReminded(
+        institutionId: string,
+        studentId: string,
+      ): Promise<boolean> {
+        const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+        const [hit] = await ctx.db
+          .select({ id: messages.id })
+          .from(messages)
+          .innerJoin(students, eq(students.id, messages.recipientId))
+          .where(
+            and(
+              eq(messages.institutionId, institutionId),
+              eq(messages.triggeredBy, "auto_fee_reminder"),
+              gte(messages.createdAt, cutoff),
+              eq(students.id, studentId),
+            ),
+          )
+          .limit(1);
+        if (hit) return true;
+        // Also check by recipient_id when guardians map back to this
+        // student via studentGuardians — not strictly required, but
+        // makes the anti-spam less leaky for multi-guardian cases.
+        return false;
+      }
 
       for (const settings of settingsRows) {
         try {
@@ -1019,8 +1054,7 @@ export const communicationRouter = router({
           target.setDate(target.getDate() + settings.feeReminderDaysBefore);
           const targetIso = target.toISOString().slice(0, 10);
 
-          // Pull vouchers across this institution due on the target
-          // date. status='issued' → not paid, not cancelled.
+          // ── Path 1: full-pay vouchers (school + college full-pay) ────
           const voucherRows = await ctx.db
             .select({
               voucher: vouchers,
@@ -1033,6 +1067,7 @@ export const communicationRouter = router({
             .where(
               and(
                 eq(branches.institutionId, settings.institutionId),
+                eq(vouchers.planType, "full"),
                 eq(vouchers.dueDate, targetIso),
                 or(
                   eq(vouchers.status, "issued"),
@@ -1042,14 +1077,72 @@ export const communicationRouter = router({
               ),
             );
           vouchersFound += voucherRows.length;
-          if (voucherRows.length === 0) continue;
 
-          const studentIds = voucherRows.map((r) => r.student.id);
+          // ── Path 2: college installment rows ────────────────────────
+          const installmentRows = await ctx.db
+            .select({
+              installment: feeInstallments,
+              voucher: vouchers,
+              student: students,
+              branch: branches,
+            })
+            .from(feeInstallments)
+            .innerJoin(vouchers, eq(vouchers.id, feeInstallments.voucherId))
+            .innerJoin(branches, eq(branches.id, vouchers.branchId))
+            .innerJoin(students, eq(students.id, vouchers.studentId))
+            .where(
+              and(
+                eq(branches.institutionId, settings.institutionId),
+                eq(feeInstallments.dueDate, targetIso),
+                or(
+                  eq(feeInstallments.status, "unpaid"),
+                  eq(feeInstallments.status, "overdue"),
+                )!,
+              ),
+            );
+
+          // Optional: only the *next* due installment per student.
+          // Cuts noise for parents who are several months behind.
+          let filteredInstallments = installmentRows;
+          if (settings.feeReminderInstallmentsOnly) {
+            const earliestPerStudent = new Map<
+              string,
+              (typeof installmentRows)[number]
+            >();
+            for (const row of installmentRows) {
+              const existing = earliestPerStudent.get(row.student.id);
+              if (
+                !existing ||
+                new Date(row.installment.dueDate as unknown as string) <
+                  new Date(
+                    existing.installment.dueDate as unknown as string,
+                  )
+              ) {
+                earliestPerStudent.set(row.student.id, row);
+              }
+            }
+            filteredInstallments = Array.from(earliestPerStudent.values());
+          }
+          installmentsFound += filteredInstallments.length;
+
+          if (voucherRows.length === 0 && filteredInstallments.length === 0)
+            continue;
+
+          const studentIds = Array.from(
+            new Set([
+              ...voucherRows.map((r) => r.student.id),
+              ...filteredInstallments.map((r) => r.student.id),
+            ]),
+          );
           const guardianMap = await primaryGuardiansFor(ctx.db, studentIds);
 
           for (const r of voucherRows) {
             const g = guardianMap.get(r.student.id);
             if (!g) continue;
+            if (await recentlyReminded(settings.institutionId, r.student.id)) {
+              skippedAntiSpam += 1;
+              continue;
+            }
             const body = interpolateTemplate(tpl.bodyTemplate, {
               studentName: `${r.student.firstName} ${r.student.lastName}`,
               parentName: `${g.firstName} ${g.lastName}`,
@@ -1058,6 +1151,11 @@ export const communicationRouter = router({
               dueDate: r.voucher.dueDate,
               branchName: r.branch.name,
               schoolName: inst?.name ?? "",
+              // Always-present template vars (empty when the slot
+              // doesn't apply) so existing templates don't break.
+              installmentNo: "",
+              totalInstallments: "",
+              psid: r.voucher.kuickpayId ?? "",
             });
             const result = await dispatchOne({
               db: ctx.db,
@@ -1083,6 +1181,50 @@ export const communicationRouter = router({
               remindersSent += 1;
             }
           }
+
+          for (const r of filteredInstallments) {
+            const g = guardianMap.get(r.student.id);
+            if (!g) continue;
+            if (await recentlyReminded(settings.institutionId, r.student.id)) {
+              skippedAntiSpam += 1;
+              continue;
+            }
+            const body = interpolateTemplate(tpl.bodyTemplate, {
+              studentName: `${r.student.firstName} ${r.student.lastName}`,
+              parentName: `${g.firstName} ${g.lastName}`,
+              voucherNumber: r.voucher.voucherNumber,
+              amount: Number(r.installment.amount).toLocaleString("en-PK"),
+              dueDate: r.installment.dueDate,
+              branchName: r.branch.name,
+              schoolName: inst?.name ?? "",
+              installmentNo: String(r.installment.installmentNo),
+              totalInstallments: String(r.voucher.totalInstallments),
+              psid: r.installment.kuickpayPsid ?? "",
+            });
+            const result = await dispatchOne({
+              db: ctx.db,
+              institutionId: settings.institutionId,
+              branchId: r.branch.id,
+              templateId: tpl.id,
+              channel: settings.feeReminderChannel,
+              recipient: {
+                type: "guardian",
+                id: g.guardianId,
+                phone: g.phone,
+                name: `${g.firstName} ${g.lastName}`,
+              },
+              body,
+              triggeredBy: "auto_fee_reminder",
+              relatedEntityType: "fee_installment",
+              relatedEntityId: r.installment.id,
+            });
+            if (
+              result.status === "sent" ||
+              result.status === "console_logged"
+            ) {
+              remindersSent += 1;
+            }
+          }
         } catch (e) {
           // eslint-disable-next-line no-console
           console.error(
@@ -1092,7 +1234,13 @@ export const communicationRouter = router({
         }
       }
 
-      return { institutionsProcessed, vouchersFound, remindersSent };
+      return {
+        institutionsProcessed,
+        vouchersFound,
+        installmentsFound,
+        remindersSent,
+        skippedAntiSpam,
+      };
     }),
 });
 

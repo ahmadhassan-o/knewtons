@@ -1,0 +1,1 @@
+ALTER TABLE "notification_settings" ADD COLUMN "fee_reminder_installments_only" boolean DEFAULT false NOT NULL;

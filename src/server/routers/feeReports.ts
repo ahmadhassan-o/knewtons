@@ -13,6 +13,7 @@ import {
   vouchers,
   voucherLines,
   payments,
+  feeInstallments,
 } from "@/db/schema/vouchers";
 import { requirePermission, type Role } from "@/lib/permissions";
 
@@ -203,76 +204,113 @@ export const feeReportsRouter = router({
         input.branchId,
       );
 
-      const conditions = [
-        eq(vouchers.branchId, input.branchId),
-        sql`${vouchers.status} <> 'cancelled'`,
-        sql`${vouchers.status} <> 'paid'`,
-      ];
-      if (input.classId)
-        conditions.push(eq(students.currentClassId, input.classId));
-      if (input.sectionId)
-        conditions.push(eq(students.currentSectionId, input.sectionId));
+      // Outstanding = (full-pay vouchers' unpaid balance) +
+      // (installment rows still unpaid). Cancelled / fully paid items
+      // are excluded. We do this in raw SQL so the union stays a
+      // single round-trip per drill-down.
+      const classFilter = input.classId
+        ? sql`and ${students.currentClassId} = ${input.classId}`
+        : sql``;
+      const sectionFilter = input.sectionId
+        ? sql`and ${students.currentSectionId} = ${input.sectionId}`
+        : sql``;
 
-      const byClass = await ctx.db
-        .select({
-          classId: classes.id,
-          className: classes.name,
-          studentCount: sql<string>`count(distinct ${vouchers.studentId})`,
-          outstanding: sql<string>`coalesce(sum(${vouchers.payableAmount} - ${vouchers.paidAmount}), 0)`,
-        })
-        .from(vouchers)
-        .innerJoin(students, eq(students.id, vouchers.studentId))
-        .innerJoin(classes, eq(classes.id, students.currentClassId))
-        .where(and(...conditions))
-        .groupBy(classes.id, classes.name)
-        .orderBy(asc(classes.name));
-
-      // Per-student rows for drill-down.
-      const byStudent = await ctx.db
-        .select({
-          studentId: students.id,
-          firstName: students.firstName,
-          lastName: students.lastName,
-          grNumber: students.grNumber,
-          classId: classes.id,
-          className: classes.name,
-          sectionName: sections.name,
-          outstanding: sql<string>`coalesce(sum(${vouchers.payableAmount} - ${vouchers.paidAmount}), 0)`,
-          voucherCount: sql<string>`count(${vouchers.id})`,
-        })
-        .from(vouchers)
-        .innerJoin(students, eq(students.id, vouchers.studentId))
-        .leftJoin(classes, eq(classes.id, students.currentClassId))
-        .leftJoin(sections, eq(sections.id, students.currentSectionId))
-        .where(and(...conditions))
-        .groupBy(
-          students.id,
-          students.firstName,
-          students.lastName,
-          students.grNumber,
-          classes.id,
-          classes.name,
-          sections.name,
+      const byClassRows = await ctx.db.execute(sql`
+        with combined as (
+          select
+            ${vouchers.studentId} as student_id,
+            (${vouchers.payableAmount} - ${vouchers.paidAmount})::numeric as outstanding
+          from ${vouchers}
+          where ${vouchers.branchId} = ${input.branchId}
+            and ${vouchers.planType} = 'full'
+            and ${vouchers.status} not in ('paid','cancelled')
+          union all
+          select
+            ${vouchers.studentId} as student_id,
+            (${feeInstallments.amount} - ${feeInstallments.paidAmount})::numeric as outstanding
+          from ${feeInstallments}
+          inner join ${vouchers} on ${vouchers.id} = ${feeInstallments.voucherId}
+          where ${vouchers.branchId} = ${input.branchId}
+            and ${feeInstallments.status} in ('unpaid','overdue')
         )
-        .orderBy(asc(students.firstName));
+        select
+          ${classes.id}                                 as "classId",
+          ${classes.name}                               as "className",
+          count(distinct combined.student_id)::int      as "studentCount",
+          coalesce(sum(combined.outstanding), 0)::numeric as "outstanding"
+        from combined
+        inner join ${students} on ${students.id} = combined.student_id
+        inner join ${classes}  on ${classes.id}  = ${students.currentClassId}
+        where 1=1 ${classFilter} ${sectionFilter}
+        group by ${classes.id}, ${classes.name}
+        order by ${classes.name} asc
+      `);
+
+      const byStudentRows = await ctx.db.execute(sql`
+        with combined as (
+          select
+            ${vouchers.studentId} as student_id,
+            ${vouchers.id}        as item_id,
+            (${vouchers.payableAmount} - ${vouchers.paidAmount})::numeric as outstanding
+          from ${vouchers}
+          where ${vouchers.branchId} = ${input.branchId}
+            and ${vouchers.planType} = 'full'
+            and ${vouchers.status} not in ('paid','cancelled')
+          union all
+          select
+            ${vouchers.studentId} as student_id,
+            ${feeInstallments.id} as item_id,
+            (${feeInstallments.amount} - ${feeInstallments.paidAmount})::numeric as outstanding
+          from ${feeInstallments}
+          inner join ${vouchers} on ${vouchers.id} = ${feeInstallments.voucherId}
+          where ${vouchers.branchId} = ${input.branchId}
+            and ${feeInstallments.status} in ('unpaid','overdue')
+        )
+        select
+          ${students.id}        as "studentId",
+          ${students.firstName} as "firstName",
+          ${students.lastName}  as "lastName",
+          ${students.grNumber}  as "grNumber",
+          ${classes.id}         as "classId",
+          ${classes.name}       as "className",
+          ${sections.name}      as "sectionName",
+          coalesce(sum(combined.outstanding), 0)::numeric as "outstanding",
+          count(combined.item_id)::int                    as "voucherCount"
+        from combined
+        inner join ${students} on ${students.id} = combined.student_id
+        left join ${classes}   on ${classes.id}  = ${students.currentClassId}
+        left join ${sections}  on ${sections.id} = ${students.currentSectionId}
+        where 1=1 ${classFilter} ${sectionFilter}
+        group by ${students.id}, ${students.firstName}, ${students.lastName},
+                 ${students.grNumber}, ${classes.id}, ${classes.name},
+                 ${sections.name}
+        order by ${students.firstName} asc
+      `);
+
+      const byClass = (
+        byClassRows as unknown as { rows: Record<string, unknown>[] }
+      ).rows;
+      const byStudent = (
+        byStudentRows as unknown as { rows: Record<string, unknown>[] }
+      ).rows;
 
       return {
         byClass: byClass.map((r) => ({
-          classId: r.classId,
-          className: r.className,
-          studentCount: Number(r.studentCount),
-          outstanding: Number(r.outstanding),
+          classId: r.classId == null ? null : String(r.classId),
+          className: r.className == null ? null : String(r.className),
+          studentCount: Number(r.studentCount ?? 0),
+          outstanding: Number(r.outstanding ?? 0),
         })),
         byStudent: byStudent.map((r) => ({
-          studentId: r.studentId,
-          firstName: r.firstName,
-          lastName: r.lastName,
-          grNumber: r.grNumber,
-          classId: r.classId,
-          className: r.className,
-          sectionName: r.sectionName,
-          outstanding: Number(r.outstanding),
-          voucherCount: Number(r.voucherCount),
+          studentId: String(r.studentId),
+          firstName: String(r.firstName ?? ""),
+          lastName: String(r.lastName ?? ""),
+          grNumber: String(r.grNumber ?? ""),
+          classId: r.classId == null ? null : String(r.classId),
+          className: r.className == null ? null : String(r.className),
+          sectionName: r.sectionName == null ? null : String(r.sectionName),
+          outstanding: Number(r.outstanding ?? 0),
+          voucherCount: Number(r.voucherCount ?? 0),
         })),
       };
     }),
@@ -293,59 +331,107 @@ export const feeReportsRouter = router({
         input.branchId,
       );
 
-      const conditions = [
-        eq(vouchers.branchId, input.branchId),
-        sql`${vouchers.status} not in ('paid', 'cancelled')`,
-        sql`${vouchers.dueDate} < current_date`,
-      ];
-      if (input.classId)
-        conditions.push(eq(students.currentClassId, input.classId));
-      if (input.daysOverdue !== undefined && input.daysOverdue > 0) {
-        conditions.push(
-          sql`current_date - ${vouchers.dueDate}::date >= ${input.daysOverdue}`,
-        );
-      }
+      // Defaulters are aggregated per student. We union two streams:
+      //
+      //   • Full-pay vouchers — overdue based on voucher.due_date when
+      //     plan_type='full' and status not in (paid, cancelled).
+      //   • Installment rows — overdue based on installment.due_date
+      //     when status in (unpaid, overdue).
+      //
+      // Then we group by student and pick the largest oldestDays /
+      // sum of outstanding across both streams.
+      const classCondition = input.classId
+        ? sql`and ${students.currentClassId} = ${input.classId}`
+        : sql``;
+      const daysCondition =
+        input.daysOverdue && input.daysOverdue > 0
+          ? input.daysOverdue
+          : 0;
 
-      const rows = await ctx.db
-        .select({
-          studentId: students.id,
-          firstName: students.firstName,
-          lastName: students.lastName,
-          grNumber: students.grNumber,
-          phone: students.emergencyContact,
-          className: classes.name,
-          sectionName: sections.name,
-          voucherCount: sql<string>`count(${vouchers.id})`,
-          oldestDays: sql<string>`coalesce(max(current_date - ${vouchers.dueDate}::date), 0)`,
-          totalOutstanding: sql<string>`coalesce(sum(${vouchers.payableAmount} - ${vouchers.paidAmount}), 0)`,
-        })
-        .from(vouchers)
-        .innerJoin(students, eq(students.id, vouchers.studentId))
-        .leftJoin(classes, eq(classes.id, students.currentClassId))
-        .leftJoin(sections, eq(sections.id, students.currentSectionId))
-        .where(and(...conditions))
-        .groupBy(
-          students.id,
-          students.firstName,
-          students.lastName,
-          students.grNumber,
-          students.emergencyContact,
-          classes.name,
-          sections.name,
+      const rows = await ctx.db.execute(sql`
+        with
+        full_due as (
+          select
+            ${vouchers.studentId} as student_id,
+            ${vouchers.id} as item_id,
+            (current_date - ${vouchers.dueDate}::date)::int as days_overdue,
+            (${vouchers.payableAmount} - ${vouchers.paidAmount})::numeric as outstanding
+          from ${vouchers}
+          where ${vouchers.branchId} = ${input.branchId}
+            and ${vouchers.planType} = 'full'
+            and ${vouchers.status} not in ('paid','cancelled')
+            and ${vouchers.dueDate} < current_date
+        ),
+        inst_due as (
+          select
+            ${vouchers.studentId} as student_id,
+            ${feeInstallments.id} as item_id,
+            (current_date - ${feeInstallments.dueDate}::date)::int as days_overdue,
+            (${feeInstallments.amount} - ${feeInstallments.paidAmount})::numeric as outstanding
+          from ${feeInstallments}
+          inner join ${vouchers} on ${vouchers.id} = ${feeInstallments.voucherId}
+          where ${vouchers.branchId} = ${input.branchId}
+            and ${feeInstallments.status} in ('unpaid','overdue')
+            and ${feeInstallments.dueDate} < current_date
+        ),
+        combined as (
+          select * from full_due union all select * from inst_due
         )
-        .orderBy(sql`coalesce(max(current_date - ${vouchers.dueDate}::date), 0) desc`);
+        select
+          ${students.id}              as "studentId",
+          ${students.firstName}       as "firstName",
+          ${students.lastName}        as "lastName",
+          ${students.grNumber}        as "grNumber",
+          ${students.emergencyContact} as "phone",
+          ${classes.name}             as "className",
+          ${sections.name}            as "sectionName",
+          count(combined.item_id)::int as "voucherCount",
+          coalesce(max(combined.days_overdue), 0)::int as "oldestDays",
+          coalesce(sum(combined.outstanding), 0)::numeric as "totalOutstanding"
+        from combined
+        inner join ${students} on ${students.id} = combined.student_id
+        left join ${classes} on ${classes.id} = ${students.currentClassId}
+        left join ${sections} on ${sections.id} = ${students.currentSectionId}
+        where 1=1 ${classCondition}
+        ${
+          daysCondition > 0
+            ? sql`and combined.days_overdue >= ${daysCondition}`
+            : sql``
+        }
+        group by ${students.id}, ${students.firstName}, ${students.lastName},
+                 ${students.grNumber}, ${students.emergencyContact},
+                 ${classes.name}, ${sections.name}
+        order by max(combined.days_overdue) desc
+      `);
 
-      // Aging buckets based on the *oldest* overdue voucher for each
-      // student.
+      // Postgres returns these as untyped via execute(); coerce.
+      const rawRows = (
+        rows as unknown as { rows: Record<string, unknown>[] }
+      ).rows;
+
+      // Aging buckets based on the *oldest* overdue item for each
+      // student (voucher or installment, whichever is older).
       const buckets = {
         current: { count: 0, total: 0 }, // 1-30
         sixty: { count: 0, total: 0 }, // 31-60
         ninety: { count: 0, total: 0 }, // 61-90
         older: { count: 0, total: 0 }, // 91+
       };
-      for (const r of rows) {
-        const d = Number(r.oldestDays);
-        const t = Number(r.totalOutstanding);
+      const normalisedRows = rawRows.map((r) => ({
+        studentId: String(r.studentId),
+        firstName: String(r.firstName ?? ""),
+        lastName: String(r.lastName ?? ""),
+        grNumber: String(r.grNumber ?? ""),
+        phone: r.phone == null ? null : String(r.phone),
+        className: r.className == null ? null : String(r.className),
+        sectionName: r.sectionName == null ? null : String(r.sectionName),
+        voucherCount: Number(r.voucherCount ?? 0),
+        oldestDays: Number(r.oldestDays ?? 0),
+        totalOutstanding: Number(r.totalOutstanding ?? 0),
+      }));
+      for (const r of normalisedRows) {
+        const d = r.oldestDays;
+        const t = r.totalOutstanding;
         if (d <= 30) {
           buckets.current.count += 1;
           buckets.current.total += t;
@@ -361,21 +447,7 @@ export const feeReportsRouter = router({
         }
       }
 
-      return {
-        rows: rows.map((r) => ({
-          studentId: r.studentId,
-          firstName: r.firstName,
-          lastName: r.lastName,
-          grNumber: r.grNumber,
-          phone: r.phone,
-          className: r.className,
-          sectionName: r.sectionName,
-          voucherCount: Number(r.voucherCount),
-          oldestDays: Number(r.oldestDays),
-          totalOutstanding: Number(r.totalOutstanding),
-        })),
-        buckets,
-      };
+      return { rows: normalisedRows, buckets };
     }),
 
   paymentsByMethod: tenantProcedure

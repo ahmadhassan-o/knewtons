@@ -127,6 +127,13 @@
       "when": 1778235680913,
       "tag": "0017_colorful_whistler",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1778236987909,
+      "tag": "0018_outgoing_tusk",
+      "breakpoints": true
     }
   ]
 }

@@ -395,7 +395,13 @@ export const voucherRouter = router({
     .input(
       z.object({
         branchId: z.string().min(1),
+        // Single-status filter (legacy callers).
         status: voucherStatusEnum.optional(),
+        // Multi-status filter — used by the school "unpaid only"
+        // bucket, which expands to (issued | partially_paid | overdue).
+        // Server treats `statuses` as an OR-set; if both `status` and
+        // `statuses` are supplied, `statuses` wins.
+        statuses: z.array(voucherStatusEnum).min(1).optional(),
         classId: z.string().min(1).optional(),
         sectionId: z.string().min(1).optional(),
         cycle: z.string().min(1).optional(),
@@ -413,7 +419,11 @@ export const voucherRouter = router({
       );
 
       const conditions = [eq(vouchers.branchId, input.branchId)];
-      if (input.status) conditions.push(eq(vouchers.status, input.status));
+      if (input.statuses && input.statuses.length > 0) {
+        conditions.push(inArray(vouchers.status, input.statuses));
+      } else if (input.status) {
+        conditions.push(eq(vouchers.status, input.status));
+      }
       if (input.cycle) conditions.push(eq(vouchers.cycle, input.cycle));
       if (input.classId)
         conditions.push(eq(students.currentClassId, input.classId));

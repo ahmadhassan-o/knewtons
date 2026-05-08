@@ -360,7 +360,11 @@ function OutstandingFees({
     if (!data) return;
     const rows: (string | number)[][] = [
       ["Class", "Students with outstanding", "Total outstanding"],
-      ...data.byClass.map((c) => [c.className, c.studentCount, c.outstanding]),
+      ...data.byClass.map((c) => [
+        c.className ?? "—",
+        c.studentCount,
+        c.outstanding,
+      ]),
     ];
     downloadCsv(`outstanding-by-class.csv`, rows);
   }

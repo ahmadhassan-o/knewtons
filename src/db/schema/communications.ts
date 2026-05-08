@@ -167,6 +167,12 @@ export const notificationSettings = pgTable(
     feeReminderChannel: messageSendChannelEnum("fee_reminder_channel")
       .notNull()
       .default("sms"),
+    // College-only anti-spam toggle. When true, the cron picks just
+    // the *next* due installment per student instead of every overdue
+    // one — useful for parents with many overdue installments.
+    feeReminderInstallmentsOnly: boolean("fee_reminder_installments_only")
+      .notNull()
+      .default(false),
     absenceAlertEnabled: boolean("absence_alert_enabled")
       .notNull()
       .default(false),
