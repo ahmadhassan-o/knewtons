@@ -5,6 +5,8 @@
 const VERB_MAP: Record<string, string> = {
   created: "created",
   updated: "updated",
+  deleted: "deleted",
+  restored: "restored",
   transferred: "transferred",
   withdrawn: "withdrawn",
   cancelled: "cancelled",
@@ -44,6 +46,7 @@ const DOMAIN_MAP: Record<string, string> = {
   voucher_batch: "Voucher batch",
   payment: "Payment",
   branch: "Branch",
+  tenant: "Tenant",
   team: "Team member",
   feeTemplate: "Fee template",
   announcement: "Announcement",

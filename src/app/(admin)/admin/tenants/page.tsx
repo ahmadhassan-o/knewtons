@@ -24,6 +24,7 @@ import {
   AnimatedTableBody,
   AnimatedTableRow,
 } from "@/components/admin/animated-table-rows";
+import { TenantDeleteAction } from "@/components/admin/tenant-delete-action";
 
 const PAGE_SIZE = 25;
 
@@ -111,6 +112,7 @@ export default async function TenantsListPage({
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Branches</TableHead>
                 <TableHead className="text-right">Members</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <AnimatedTableBody>
@@ -136,6 +138,15 @@ export default async function TenantsListPage({
                   </TableCell>
                   <TableCell className="text-right text-sm tabular-nums">
                     {Number(row.memberCount)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <TenantDeleteAction
+                      institutionId={row.institution.id}
+                      institutionName={row.institution.name}
+                      subscriptionStatus={row.institution.subscriptionStatus}
+                      branchCount={Number(row.branchCount)}
+                      memberCount={Number(row.memberCount)}
+                    />
                   </TableCell>
                 </AnimatedTableRow>
               ))}

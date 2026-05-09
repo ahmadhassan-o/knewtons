@@ -10,6 +10,9 @@ import { router, platformAdminProcedure } from "../trpc";
 import { institutions } from "@/db/schema/institutions";
 import { branches } from "@/db/schema/branches";
 import { memberships } from "@/db/schema/memberships";
+import { students } from "@/db/schema/people";
+import { vouchers, payments } from "@/db/schema/vouchers";
+import { auditLogs } from "@/db/schema/audit";
 import { users, accounts, sessions } from "@/db/schema/auth";
 import {
   plans,
@@ -523,4 +526,146 @@ export const adminRouter = router({
       .where(eq(sessions.id, ctx.session.session.id));
     return { ok: true };
   }),
+
+  // Phase J — HARD delete a tenant. Refuses if the subscription is
+  // still active (cancel it first). Walks the FK chain manually
+  // because vouchers→students/branches and payments→vouchers are
+  // RESTRICT, which would block a naive cascade through institutions.
+  // Order: payments → vouchers (cascades voucher_lines, fee_installments)
+  // → students (cascades student_*) → branches (cascades classes, exams,
+  // attendance_*, fee_categories, message_templates, admission_inquiries,
+  // memberships) → finally institution.
+  deleteTenant: platformAdminProcedure
+    .input(z.object({ institutionId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const [inst] = await ctx.db
+        .select()
+        .from(institutions)
+        .where(eq(institutions.id, input.institutionId))
+        .limit(1);
+      if (!inst) throw new TRPCError({ code: "NOT_FOUND" });
+
+      if (inst.subscriptionStatus === "active") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Cancel this tenant's subscription before deleting. Active subscriptions can't be deleted.",
+        });
+      }
+
+      // Snapshot for audit before delete.
+      const [{ branchCount }] = await ctx.db
+        .select({ branchCount: count() })
+        .from(branches)
+        .where(eq(branches.institutionId, inst.id));
+      const [{ memberCount }] = await ctx.db
+        .select({ memberCount: count() })
+        .from(memberships)
+        .where(eq(memberships.institutionId, inst.id));
+      const [{ studentCount }] = await ctx.db
+        .select({ studentCount: count() })
+        .from(students)
+        .innerJoin(branches, eq(branches.id, students.branchId))
+        .where(eq(branches.institutionId, inst.id));
+
+      const branchRows = await ctx.db
+        .select({ id: branches.id, loginUserId: branches.loginUserId })
+        .from(branches)
+        .where(eq(branches.institutionId, inst.id));
+      const branchIds = branchRows.map((b) => b.id);
+      const branchLoginUserIds = branchRows
+        .map((b) => b.loginUserId)
+        .filter((v): v is string => !!v);
+
+      await ctx.db.transaction(async (tx) => {
+        if (branchIds.length > 0) {
+          // Payments are RESTRICT on vouchers; clear them first.
+          await tx.execute(sql`
+            delete from ${payments}
+            where voucher_id in (
+              select id from ${vouchers}
+              where branch_id in (${sql.join(
+                branchIds.map((id) => sql`${id}`),
+                sql`, `,
+              )})
+            )
+          `);
+          // Vouchers cascade voucher_lines + fee_installments.
+          await tx.execute(sql`
+            delete from ${vouchers}
+            where branch_id in (${sql.join(
+              branchIds.map((id) => sql`${id}`),
+              sql`, `,
+            )})
+          `);
+          // Students cascade student_guardians, student_classes,
+          // student_marks, exam_results, student_concessions,
+          // attendance_records.
+          await tx.execute(sql`
+            delete from ${students}
+            where branch_id in (${sql.join(
+              branchIds.map((id) => sql`${id}`),
+              sql`, `,
+            )})
+          `);
+        }
+
+        // Drop branch service users (Phase G). branches.loginUserId is
+        // SET NULL so the order doesn't matter, but we want the
+        // service users gone with the tenant.
+        if (branchLoginUserIds.length > 0) {
+          await tx.execute(sql`
+            delete from ${users}
+            where id in (${sql.join(
+              branchLoginUserIds.map((id) => sql`${id}`),
+              sql`, `,
+            )})
+          `);
+        }
+
+        // Cascade chain: institution → branches → classes / exams /
+        // attendance / fee_categories / message_templates /
+        // admission_inquiries; institution → staff / guardians /
+        // memberships / notification_settings / fee_concessions /
+        // fee_templates / academic_years / audit_logs / etc.
+        await tx
+          .delete(institutions)
+          .where(eq(institutions.id, inst.id));
+      });
+
+      // Audit row in the *deleted* institution would cascade away —
+      // store the trace globally on the platform admin's user_id with
+      // a null institutionId... wait, audit_logs.institutionId is
+      // NOT NULL. So the audit row dies with the institution.
+      //
+      // Compromise: write to console for the operator, and rely on the
+      // git-managed change log. If we want a persistent platform-level
+      // audit trail we'd need a separate platform_audit table — out
+      // of scope.
+      // eslint-disable-next-line no-console
+      console.warn("[admin] tenant.deleted", {
+        institutionId: inst.id,
+        name: inst.name,
+        slug: inst.slug,
+        branchCount: Number(branchCount),
+        memberCount: Number(memberCount),
+        studentCount: Number(studentCount),
+        deletedByUserId: ctx.user.id,
+      });
+
+      return {
+        ok: true,
+        snapshot: {
+          name: inst.name,
+          slug: inst.slug,
+          branchCount: Number(branchCount),
+          memberCount: Number(memberCount),
+          studentCount: Number(studentCount),
+        },
+      };
+    }),
 });
+
+// Suppress unused-import lints when only types reach into a schema
+// module above without being directly referenced in the runtime body.
+void auditLogs;
