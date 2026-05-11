@@ -115,27 +115,27 @@ export function OwnerSidebar({
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-border-soft bg-card",
+        "flex shrink-0 flex-col border-r border-primary-800 bg-primary-900 text-white",
         variant === "desktop"
           ? "sticky top-0 hidden h-screen w-[220px] md:flex"
           : "h-full w-full",
       )}
     >
-      <div className="flex h-14 items-center border-b border-border-soft px-5">
-        <Logo size="sm" href="/dashboard" />
+      <div className="flex h-14 items-center border-b border-primary-800 px-5">
+        <Logo size="sm" href="/dashboard" inverse />
       </div>
 
-      <div className="flex items-center gap-2 border-b border-border-soft px-5 py-3">
+      <div className="flex items-center gap-2 border-b border-primary-800 px-5 py-3">
         <div className="min-w-0 flex-1">
           <p
-            className="truncate text-sm font-semibold leading-tight text-foreground"
+            className="truncate text-sm font-semibold leading-tight text-white"
             title={institutionName}
           >
             {institutionName}
           </p>
-          <p className="mt-0.5 text-[11px] uppercase tracking-[0.12em] text-tertiary-foreground">
+          <p className="mt-0.5 text-[11px] uppercase tracking-[0.12em] text-white/60">
             {isOwner ? (
-              <span className="font-bold text-primary-700">Owner</span>
+              <span className="font-bold text-accent">Owner</span>
             ) : (
               ROLE_LABELS[role]
             )}
@@ -191,15 +191,15 @@ function NavLink({
       className={cn(
         "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
         active
-          ? "text-primary-foreground"
-          : "text-foreground/80 hover:bg-primary-50 hover:text-primary-700",
+          ? "text-white"
+          : "text-white/75 hover:bg-primary-800 hover:text-white",
       )}
     >
       {active && (
         <motion.span
           layoutId="active-owner-nav"
           aria-hidden
-          className="absolute inset-0 rounded-lg bg-primary-700"
+          className="absolute inset-0 rounded-lg bg-primary-500"
           transition={{ type: "spring", stiffness: 380, damping: 32 }}
         />
       )}

@@ -106,7 +106,7 @@ export function ResultCard({ data }: { data: ResultCardData }) {
   const { institution, branch, exam, student, class: klass, section, guardian, subjects, result } = data;
 
   return (
-    <article className="result-card mx-auto w-[210mm] max-w-full bg-white text-charcoal print:m-0 print:w-full print:p-0">
+    <article className="result-card mx-auto w-[210mm] max-w-full bg-white text-foreground print:m-0 print:w-full print:p-0">
       <div className="border-2 border-foreground p-6 print:border-2 print:border-black print:p-4">
         <header className="flex items-center gap-4 border-b-2 border-foreground pb-3 print:border-black">
           {institution?.logoUrl ? (
@@ -117,7 +117,7 @@ export function ResultCard({ data }: { data: ResultCardData }) {
               className="h-16 w-16 rounded-full border border-border-soft object-cover"
             />
           ) : (
-            <div className="grid h-16 w-16 place-items-center rounded-full border border-border-soft bg-oat text-xl font-bold text-primary-700">
+            <div className="grid h-16 w-16 place-items-center rounded-full border border-border-soft bg-background-subtle text-xl font-bold text-primary-700">
               {institution?.name?.[0] ?? "K"}
             </div>
           )}
@@ -162,7 +162,7 @@ export function ResultCard({ data }: { data: ResultCardData }) {
               className="h-20 w-20 rounded border border-border-soft object-cover"
             />
           ) : (
-            <div className="grid h-20 w-20 place-items-center rounded border border-border-soft bg-oat text-lg font-bold text-primary-700">
+            <div className="grid h-20 w-20 place-items-center rounded border border-border-soft bg-background-subtle text-lg font-bold text-primary-700">
               {student.firstName[0]}
               {student.lastName[0]}
             </div>

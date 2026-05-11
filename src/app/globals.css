@@ -32,7 +32,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Brand — Moss ramp */
+  /* Brand — Indigo/violet ramp */
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-50: var(--primary-50);
@@ -45,12 +45,12 @@
   --color-primary-800: var(--primary-800);
   --color-primary-900: var(--primary-900);
 
-  /* Accent — Antique gold */
+  /* Accent — Warm amber */
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-hover: var(--accent-hover);
 
-  /* Action — Charcoal (primary CTA bg) */
+  /* Action — Brand indigo (primary CTA bg) */
   --color-action: var(--action);
   --color-action-foreground: var(--action-foreground);
   --color-action-hover: var(--action-hover);
@@ -81,71 +81,70 @@
 }
 
 :root {
-  /* Page surfaces — Oat ramp (used by marketing + auth) */
-  --background: #f0ead8;
-  --background-subtle: #fbf8ed;
-  /* Admin surfaces — much lighter so long sessions don't fatigue. */
-  --background-admin: #fdfcf6;
+  /* Page surfaces — neutral canvas/surface (used by marketing + auth) */
+  --background: #f8f9fb;
+  --background-subtle: #ffffff;
+  /* Admin surfaces — matched to canvas/surface for consistency. */
+  --background-admin: #f8f9fb;
   --background-admin-subtle: #ffffff;
   --card: #ffffff;
   --card-elevated: #ffffff;
 
-  /* Text — Charcoal + Moss */
-  --foreground: #1a1a1a;
-  --foreground-soft: #2d2d2d;
-  --muted-foreground: #566445;
-  --tertiary-foreground: #7d735a;
+  /* Text — Ink ramp (neutral gray) */
+  --foreground: #1f2937;
+  --foreground-soft: #374151;
+  --muted-foreground: #6b7280;
+  --tertiary-foreground: #9ca3af;
 
-  /* Borders */
-  --border: #dcd4b8;
-  --border-soft: #e8e0c8;
-  --border-strong: #b3a988;
-  /* Admin uses a softer border so cards on the near-white surface don't shout. */
-  --border-admin: #ece7d5;
-  --input: #dcd4b8;
+  /* Borders — neutral grays */
+  --border: #e5e7eb;
+  --border-soft: #eef0f3;
+  --border-strong: #d1d5db;
+  --border-admin: #e5e7eb;
+  --input: #e5e7eb;
 
-  /* Primary — Moss ramp */
-  --primary: #3d4a35;
-  --primary-foreground: #f0ead8;
-  --primary-50: #f4f1e6;
-  --primary-100: #e8dfc4;
-  --primary-200: #d4c89e;
-  --primary-400: #7d8459;
-  --primary-500: #566445;
-  --primary-600: #3d4a35;
-  --primary-700: #2e3a27;
-  --primary-800: #1f2818;
-  --primary-900: #141a10;
+  /* Primary — Indigo/violet ramp */
+  --primary: #4641bc;
+  --primary-foreground: #ffffff;
+  --primary-50: #f1f0fa;
+  --primary-100: #e0def6;
+  --primary-200: #c6c2ee;
+  --primary-400: #8278d7;
+  --primary-500: #5955d1;
+  --primary-600: #4641bc;
+  --primary-700: #3a35a0;
+  --primary-800: #2e2b80;
+  --primary-900: #1e1b4b;
 
-  /* Accent — Antique gold */
-  --accent: #a89968;
-  --accent-foreground: #1a1a1a;
-  --accent-hover: #b8a872;
+  /* Accent — Warm amber for highlights / CTAs */
+  --accent: #ffb547;
+  --accent-foreground: #1f2937;
+  --accent-hover: #fcd34d;
 
-  /* Action — Charcoal (primary CTAs) */
-  --action: #1a1a1a;
-  --action-foreground: #f0ead8;
-  --action-hover: #2d2d2d;
+  /* Action — Brand indigo (primary CTAs) */
+  --action: #4641bc;
+  --action-foreground: #ffffff;
+  --action-hover: #3a35a0;
 
-  /* Semantic — toned to harmonize */
-  --success: #4a6b1f;
-  --success-bg: #dde6c7;
-  --success-fg: #2e4019;
+  /* Semantic — Tailwind-canonical greens/ambers/reds/sky */
+  --success: #22c55e;
+  --success-bg: #dcfce7;
+  --success-fg: #14532d;
 
-  --warning: #a87515;
-  --warning-bg: #f5e2c0;
-  --warning-fg: #6b4408;
+  --warning: #f59e0b;
+  --warning-bg: #fef3c7;
+  --warning-fg: #78350f;
 
-  --danger: #a8412a;
-  --danger-bg: #e8c8bd;
-  --danger-fg: #6b2818;
+  --danger: #ef4444;
+  --danger-bg: #fee2e2;
+  --danger-fg: #7f1d1d;
 
-  --info: #3d5a6b;
-  --info-bg: #cfd9dd;
-  --info-fg: #1f3540;
+  --info: #0ea5e9;
+  --info-bg: #e0f2fe;
+  --info-fg: #0c4a6e;
 
   /* Misc */
-  --ring: #3d4a35;
+  --ring: #5955d1;
   --radius: 0.625rem;
 }
 

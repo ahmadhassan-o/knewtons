@@ -31,12 +31,12 @@ export function Logo({
   const s = SIZE[size];
 
   const kColour = inverse
-    ? "text-[#f0ead8]"
+    ? "text-white"
     : mono
       ? "text-foreground"
       : "text-primary-600";
-  const tailColour = inverse ? "text-[#f0ead8]" : "text-foreground";
-  const dotColour = inverse ? "bg-[#f0ead8]/80" : "bg-accent";
+  const tailColour = inverse ? "text-white" : "text-foreground";
+  const dotColour = inverse ? "bg-white/80" : "bg-accent";
 
   const inner = (
     <span className={cn("group/logo inline-flex items-baseline font-bold tracking-tight", s.text, className)}>

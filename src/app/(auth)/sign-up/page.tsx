@@ -45,7 +45,7 @@ export default function SignUpPage() {
   return (
     <motion.div
       {...pageEnter}
-      className="flex min-h-screen flex-1 flex-col items-center justify-center bg-background px-4 py-12"
+      className="flex min-h-screen flex-1 flex-col items-center justify-center bg-[linear-gradient(135deg,#f1f0fa_0%,#ffffff_100%)] px-4 py-12"
     >
       <div className="mb-8">
         <Logo size="lg" href="/" />

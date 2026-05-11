@@ -1,6 +1,6 @@
 // Branch shell sidebar — operational. Same visual language as the owner
-// sidebar (white surface, sticky, moss-700 active pill that slides via
-// Framer's layoutId trick) but a different `layoutId` so an open mobile
+// sidebar (deep indigo surface, sticky, brand-500 active pill that slides
+// via Framer's layoutId trick) but a different `layoutId` so an open mobile
 // drawer doesn't cross-animate with the owner shell underneath.
 "use client";
 import * as React from "react";
@@ -111,31 +111,31 @@ export function BranchSidebar({
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-border-soft bg-card",
+        "flex shrink-0 flex-col border-r border-primary-800 bg-primary-900 text-white",
         variant === "desktop"
           ? "sticky top-0 hidden h-screen w-[220px] md:flex"
           : "h-full w-full",
       )}
     >
-      <div className="flex h-14 items-center border-b border-border-soft px-5">
-        <Logo size="sm" href={`${base}/dashboard`} />
+      <div className="flex h-14 items-center border-b border-primary-800 px-5">
+        <Logo size="sm" href={`${base}/dashboard`} inverse />
       </div>
 
-      <div className="flex items-start gap-2 border-b border-border-soft px-5 py-3">
+      <div className="flex items-start gap-2 border-b border-primary-800 px-5 py-3">
         <div className="min-w-0 flex-1">
           <p
-            className="truncate text-[11px] uppercase tracking-[0.12em] text-tertiary-foreground"
+            className="truncate text-[11px] uppercase tracking-[0.12em] text-white/60"
             title={institutionName}
           >
             {institutionName}
           </p>
           <p
-            className="mt-0.5 truncate text-sm font-medium leading-tight text-foreground"
+            className="mt-0.5 truncate text-sm font-medium leading-tight text-white"
             title={branchName}
           >
             {branchName}
           </p>
-          <span className="mt-1 inline-block rounded bg-primary-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-primary-700">
+          <span className="mt-1 inline-block rounded bg-primary-700 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-white">
             Branch
           </span>
         </div>
@@ -157,7 +157,7 @@ export function BranchSidebar({
         })}
         {visibleSecondary.length > 0 && (
           <div className="mt-auto flex flex-col gap-1 pt-2">
-            <div className="my-1 h-px bg-border-soft" />
+            <div className="my-1 h-px bg-primary-800" />
             {visibleSecondary.map(({ segment, label, icon: Icon }) => {
               const href = `${base}${segment}`;
               return (
@@ -198,15 +198,15 @@ function NavLink({
       className={cn(
         "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
         active
-          ? "text-primary-foreground"
-          : "text-foreground/80 hover:bg-primary-50 hover:text-primary-700",
+          ? "text-white"
+          : "text-white/75 hover:bg-primary-800 hover:text-white",
       )}
     >
       {active && (
         <motion.span
           layoutId="active-branch-nav"
           aria-hidden
-          className="absolute inset-0 rounded-lg bg-primary-700"
+          className="absolute inset-0 rounded-lg bg-primary-500"
           transition={{ type: "spring", stiffness: 380, damping: 32 }}
         />
       )}

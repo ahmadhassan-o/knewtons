@@ -43,12 +43,12 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   return { id: data.id };
 }
 
-const MOSS = "#3D4A35";
-const MOSS_DARK = "#2A331F";
-const OAT = "#FAF7EE";
-const CHARCOAL = "#1B1F18";
-const MUTED = "#5C6450";
-const BORDER = "#E2E0D0";
+const MOSS = "#4641BC";
+const MOSS_DARK = "#3A35A0";
+const OAT = "#F8F9FB";
+const CHARCOAL = "#1F2937";
+const MUTED = "#6B7280";
+const BORDER = "#E5E7EB";
 
 function escapeHtml(s: string): string {
   return s

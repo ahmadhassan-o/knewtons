@@ -1,7 +1,7 @@
 // Brand colour override. Six preset swatches + a free-text hex input.
 // Live preview shows a button + label rendered with the chosen colour so
-// the owner can sanity-check contrast against oat foreground before
-// saving. Clearing back to the moss default is one click.
+// the owner can sanity-check contrast against the surface foreground before
+// saving. Clearing back to the indigo default is one click.
 "use client";
 import * as React from "react";
 import { toast } from "sonner";
@@ -12,19 +12,19 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { SettingsSection } from "./section";
 
-// Canonical brand presets — moss is the platform default; the others are
+// Canonical brand presets — indigo is the platform default; the others are
 // curated for institutions that want a closer match to their existing
 // stationery. Hex values match what we'd CSS-variable-override in V2.
 const PRESETS: { code: string; label: string; hex: string }[] = [
-  { code: "moss", label: "Moss (default)", hex: "#3d4a35" },
-  { code: "indigo", label: "Indigo", hex: "#3949ab" },
+  { code: "indigo", label: "Indigo (default)", hex: "#4641bc" },
+  { code: "moss", label: "Moss", hex: "#3d4a35" },
   { code: "burgundy", label: "Burgundy", hex: "#8e1f3a" },
   { code: "teal", label: "Teal", hex: "#0f766e" },
   { code: "charcoal", label: "Charcoal", hex: "#1f2937" },
   { code: "navy", label: "Navy", hex: "#1e3a8a" },
 ];
 
-const DEFAULT_HEX = "#3d4a35";
+const DEFAULT_HEX = "#4641bc";
 
 function normaliseHex(value: string): string | null {
   const cleaned = value.trim().replace(/^#/, "").toLowerCase();
@@ -50,7 +50,7 @@ export function BrandingForm({
     setError(null);
     const normalised = normaliseHex(color);
     if (!normalised) {
-      setError("Hex must be 6 digits, e.g. #3d4a35");
+      setError("Hex must be 6 digits, e.g. #4641bc");
       return;
     }
     setSubmitting(true);
@@ -83,7 +83,7 @@ export function BrandingForm({
   return (
     <SettingsSection
       title="Brand colour"
-      description="Override the default moss primary across vouchers and the parent portal."
+      description="Override the default indigo primary across vouchers and the parent portal."
       footer={
         <>
           <Button
@@ -155,7 +155,7 @@ export function BrandingForm({
                   setError(null);
                 }
               }}
-              placeholder="#3d4a35"
+              placeholder="#4641bc"
               className="font-mono"
             />
           </div>

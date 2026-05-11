@@ -224,7 +224,7 @@ function QuickActions() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 4 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="pointer-events-none absolute -top-9 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-[#f0ead8] shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
+                  className="pointer-events-none absolute -top-9 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-white shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
                 >
                   Coming soon — sign up to access
                   <span
@@ -418,7 +418,7 @@ function FeeChart({ reduced }: { reduced: boolean }) {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 4 }}
                     transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                    className="pointer-events-none absolute -top-9 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-[#f0ead8] shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
+                    className="pointer-events-none absolute -top-9 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-white shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
                   >
                     {DAY_FULL[i]} · {formatPKR(dayValueFromPx(h))}
                   </motion.div>
@@ -547,7 +547,7 @@ function VouchersList({ reduced }: { reduced: boolean }) {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 4 }}
                     transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                    className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-[10px] font-medium text-[#f0ead8] shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
+                    className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-[10px] font-medium text-white shadow-[0_8px_18px_-10px_rgba(20,26,16,0.55)]"
                   >
                     Voucher #{v.ref}
                   </motion.span>

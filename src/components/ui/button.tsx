@@ -1,13 +1,13 @@
-// Button variants for the Moss & Oat system.
-//   default  — moss bg, oat text, hover lifts (subtle)
-//   action   — charcoal bg, oat text — primary CTA across the marketing/admin
+// Button variants for the indigo / amber system.
+//   default  — brand bg, white text, hover lifts (subtle)
+//   action   — brand bg, white text — primary CTA across the marketing/admin
 //              surfaces. Lifts -1px on hover and scales 0.97 on press.
-//   accent   — antique gold bg, charcoal text
-//   outline  — transparent → moss bg + oat text on hover (moss border)
+//   accent   — amber bg, ink text
+//   outline  — transparent → brand bg + white text on hover (brand border)
 //   secondary — alias for outline (kept so existing callers compile)
-//   ghost    — transparent, moss text, oat-100 hover
+//   ghost    — transparent, brand text, brand-50 hover
 //   destructive — danger
-//   link     — moss text underline
+//   link     — brand text underline
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
