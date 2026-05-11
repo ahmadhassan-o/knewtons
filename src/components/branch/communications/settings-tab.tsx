@@ -219,6 +219,11 @@ function FeeReminderCard({
               }
             />
           </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            When enabled, parents are reminded daily at 8 AM PKT for
+            upcoming/overdue fees. The reminder cron runs once per day on
+            the server — manual &ldquo;Run now&rdquo; is for testing.
+          </p>
           {previewOpen && (
             <PreviewDialog
               open={previewOpen}

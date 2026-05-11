@@ -19,7 +19,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { router, tenantProcedure, publicProcedure } from "../trpc";
+import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { institutions } from "@/db/schema/institutions";
 import { classes, sections } from "@/db/schema/classes";
@@ -44,6 +44,7 @@ import {
 import { estimateWhatsAppCost, sendWhatsApp } from "@/lib/whatsapp";
 import { interpolateTemplate } from "@/lib/templates";
 import { logAction } from "@/lib/audit";
+import { runFeeReminders } from "@/lib/fee-reminder-runner";
 
 const channelEnum = z.enum(["sms", "whatsapp"]);
 const recipientTypeEnum = z.enum(["guardian", "staff", "custom"]);
@@ -983,273 +984,37 @@ export const communicationRouter = router({
       return result;
     }),
 
-  // Manual fee-reminder run. Walks every institution that has the
-  // toggle on; for each, runs two queries:
-  //   1) school + college-full-pay vouchers (planType='full') due on
-  //      target date with an unpaid-ish status,
-  //   2) college installment rows (fee_installments) due on target
-  //      date with status in (unpaid, overdue).
-  // Anti-spam: skip if we sent an auto_fee_reminder to the same
-  // student in the last 24h.
-  // We don't auto-fire from the app — host the schedule in Vercel
-  // Cron / GitHub Actions / systemd timer and have it call this.
-  runFeeRemindersCron: publicProcedure
+// Manual fee-reminder run. Same code path as the scheduled cron at
+  // /api/cron/fee-reminders, but scoped to the caller's institution and
+  // gated by `manage_communications` so it can't be called from outside
+  // the tenant. The unscoped, public-by-bearer-token cron path lives in
+  // src/app/api/cron/fee-reminders/route.ts.
+  runFeeRemindersCron: tenantProcedure
     .input(z.object({ asOfDate: z.coerce.date().optional() }).optional())
     .mutation(async ({ ctx, input }) => {
-      const now = input?.asOfDate ?? new Date();
-
-      const settingsRows = await ctx.db
-        .select()
-        .from(notificationSettings)
-        .where(eq(notificationSettings.feeReminderEnabled, true));
-
-      let institutionsProcessed = 0;
-      let vouchersFound = 0;
-      let installmentsFound = 0;
-      let remindersSent = 0;
-      let skippedAntiSpam = 0;
-
-      // Has the same student received an auto_fee_reminder within
-      // the last 24 hours? Used to skip noisy follow-ups when a parent
-      // already got the morning batch.
-      async function recentlyReminded(
-        institutionId: string,
-        studentId: string,
-      ): Promise<boolean> {
-        const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-        const [hit] = await ctx.db
-          .select({ id: messages.id })
-          .from(messages)
-          .innerJoin(students, eq(students.id, messages.recipientId))
-          .where(
-            and(
-              eq(messages.institutionId, institutionId),
-              eq(messages.triggeredBy, "auto_fee_reminder"),
-              gte(messages.createdAt, cutoff),
-              eq(students.id, studentId),
-            ),
-          )
-          .limit(1);
-        if (hit) return true;
-        // Also check by recipient_id when guardians map back to this
-        // student via studentGuardians — not strictly required, but
-        // makes the anti-spam less leaky for multi-guardian cases.
-        return false;
-      }
-
-      for (const settings of settingsRows) {
-        try {
-          institutionsProcessed += 1;
-          if (!settings.feeReminderTemplateId) continue;
-          const [tpl] = await ctx.db
-            .select()
-            .from(messageTemplates)
-            .where(eq(messageTemplates.id, settings.feeReminderTemplateId))
-            .limit(1);
-          if (!tpl) continue;
-          const [inst] = await ctx.db
-            .select({ name: institutions.name })
-            .from(institutions)
-            .where(eq(institutions.id, settings.institutionId))
-            .limit(1);
-
-          // Window: due in `feeReminderDaysBefore` days from `now`.
-          const target = new Date(now);
-          target.setDate(target.getDate() + settings.feeReminderDaysBefore);
-          const targetIso = target.toISOString().slice(0, 10);
-
-          // ── Path 1: full-pay vouchers (school + college full-pay) ────
-          const voucherRows = await ctx.db
-            .select({
-              voucher: vouchers,
-              student: students,
-              branch: branches,
-            })
-            .from(vouchers)
-            .innerJoin(branches, eq(branches.id, vouchers.branchId))
-            .innerJoin(students, eq(students.id, vouchers.studentId))
-            .where(
-              and(
-                eq(branches.institutionId, settings.institutionId),
-                eq(vouchers.planType, "full"),
-                eq(vouchers.dueDate, targetIso),
-                isNull(students.deletedAt),
-                or(
-                  eq(vouchers.status, "issued"),
-                  eq(vouchers.status, "partially_paid"),
-                  eq(vouchers.status, "overdue"),
-                )!,
-              ),
-            );
-          vouchersFound += voucherRows.length;
-
-          // ── Path 2: college installment rows ────────────────────────
-          const installmentRows = await ctx.db
-            .select({
-              installment: feeInstallments,
-              voucher: vouchers,
-              student: students,
-              branch: branches,
-            })
-            .from(feeInstallments)
-            .innerJoin(vouchers, eq(vouchers.id, feeInstallments.voucherId))
-            .innerJoin(branches, eq(branches.id, vouchers.branchId))
-            .innerJoin(students, eq(students.id, vouchers.studentId))
-            .where(
-              and(
-                eq(branches.institutionId, settings.institutionId),
-                eq(feeInstallments.dueDate, targetIso),
-                isNull(students.deletedAt),
-                or(
-                  eq(feeInstallments.status, "unpaid"),
-                  eq(feeInstallments.status, "overdue"),
-                )!,
-              ),
-            );
-
-          // Optional: only the *next* due installment per student.
-          // Cuts noise for parents who are several months behind.
-          let filteredInstallments = installmentRows;
-          if (settings.feeReminderInstallmentsOnly) {
-            const earliestPerStudent = new Map<
-              string,
-              (typeof installmentRows)[number]
-            >();
-            for (const row of installmentRows) {
-              const existing = earliestPerStudent.get(row.student.id);
-              if (
-                !existing ||
-                new Date(row.installment.dueDate as unknown as string) <
-                  new Date(
-                    existing.installment.dueDate as unknown as string,
-                  )
-              ) {
-                earliestPerStudent.set(row.student.id, row);
-              }
-            }
-            filteredInstallments = Array.from(earliestPerStudent.values());
-          }
-          installmentsFound += filteredInstallments.length;
-
-          if (voucherRows.length === 0 && filteredInstallments.length === 0)
-            continue;
-
-          const studentIds = Array.from(
-            new Set([
-              ...voucherRows.map((r) => r.student.id),
-              ...filteredInstallments.map((r) => r.student.id),
-            ]),
-          );
-          const guardianMap = await primaryGuardiansFor(ctx.db, studentIds);
-
-          for (const r of voucherRows) {
-            const g = guardianMap.get(r.student.id);
-            if (!g) continue;
-            if (await recentlyReminded(settings.institutionId, r.student.id)) {
-              skippedAntiSpam += 1;
-              continue;
-            }
-            const body = interpolateTemplate(tpl.bodyTemplate, {
-              studentName: `${r.student.firstName} ${r.student.lastName}`,
-              parentName: `${g.firstName} ${g.lastName}`,
-              voucherNumber: r.voucher.voucherNumber,
-              amount: Number(r.voucher.payableAmount).toLocaleString("en-PK"),
-              dueDate: r.voucher.dueDate,
-              branchName: r.branch.name,
-              schoolName: inst?.name ?? "",
-              // Always-present template vars (empty when the slot
-              // doesn't apply) so existing templates don't break.
-              installmentNo: "",
-              totalInstallments: "",
-              psid: r.voucher.kuickpayId ?? "",
-            });
-            const result = await dispatchOne({
-              db: ctx.db,
-              institutionId: settings.institutionId,
-              branchId: r.branch.id,
-              templateId: tpl.id,
-              channel: settings.feeReminderChannel,
-              recipient: {
-                type: "guardian",
-                id: g.guardianId,
-                phone: g.phone,
-                name: `${g.firstName} ${g.lastName}`,
-              },
-              body,
-              triggeredBy: "auto_fee_reminder",
-              relatedEntityType: "voucher",
-              relatedEntityId: r.voucher.id,
-            });
-            if (
-              result.status === "sent" ||
-              result.status === "console_logged"
-            ) {
-              remindersSent += 1;
-            }
-          }
-
-          for (const r of filteredInstallments) {
-            const g = guardianMap.get(r.student.id);
-            if (!g) continue;
-            if (await recentlyReminded(settings.institutionId, r.student.id)) {
-              skippedAntiSpam += 1;
-              continue;
-            }
-            const body = interpolateTemplate(tpl.bodyTemplate, {
-              studentName: `${r.student.firstName} ${r.student.lastName}`,
-              parentName: `${g.firstName} ${g.lastName}`,
-              voucherNumber: r.voucher.voucherNumber,
-              amount: Number(r.installment.amount).toLocaleString("en-PK"),
-              dueDate: r.installment.dueDate,
-              branchName: r.branch.name,
-              schoolName: inst?.name ?? "",
-              installmentNo: String(r.installment.installmentNo),
-              totalInstallments: String(r.voucher.totalInstallments),
-              psid: r.installment.kuickpayPsid ?? "",
-            });
-            const result = await dispatchOne({
-              db: ctx.db,
-              institutionId: settings.institutionId,
-              branchId: r.branch.id,
-              templateId: tpl.id,
-              channel: settings.feeReminderChannel,
-              recipient: {
-                type: "guardian",
-                id: g.guardianId,
-                phone: g.phone,
-                name: `${g.firstName} ${g.lastName}`,
-              },
-              body,
-              triggeredBy: "auto_fee_reminder",
-              relatedEntityType: "fee_installment",
-              relatedEntityId: r.installment.id,
-            });
-            if (
-              result.status === "sent" ||
-              result.status === "console_logged"
-            ) {
-              remindersSent += 1;
-            }
-          }
-        } catch (e) {
-          // eslint-disable-next-line no-console
-          console.error(
-            `[fee-reminders] institution ${settings.institutionId} failed`,
-            e,
-          );
-        }
-      }
-
+      requirePermission(
+        ctx.currentMembership.role as Role,
+        "manage_communications",
+      );
+      const summary = await runFeeReminders({
+        db: ctx.db,
+        asOfDate: input?.asOfDate,
+        institutionIds: [ctx.currentInstitution.id],
+      });
       return {
-        institutionsProcessed,
-        vouchersFound,
-        installmentsFound,
-        remindersSent,
-        skippedAntiSpam,
-      };
+        institutionsProcessed: summary.institutionsProcessed,
+        vouchersFound: summary.vouchersFound,
+        installmentsFound: summary.installmentsFound,
+        remindersSent: summary.remindersSent,
+        skippedAntiSpam: summary.skippedAntiSpam,
+};
     }),
 });
 
 // Suppress unused-import lint when an export is dropped.
 void isNotNull;
 void asc;
+void institutions;
+void vouchers;
+void messageTemplates;
+void notificationSettings;

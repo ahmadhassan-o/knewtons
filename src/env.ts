@@ -16,6 +16,12 @@ const schema = z.object({
   TWILIO_AUTH_TOKEN: z.string().optional(),
   TWILIO_FROM_NUMBER: z.string().optional(),
   TWILIO_WHATSAPP_FROM: z.string().optional(),
+  // Shared secret for HTTP cron endpoints. Required in production for
+  // /api/cron/* to respond — leaving it unset disables the cron path
+  // (the endpoint returns 503). Min 32 chars so a careless deploy can't
+  // ship a guessable token. Manual "Run reminders now" still works in
+  // the UI because it goes through tRPC + tenant auth, not this route.
+  CRON_SECRET: z.string().min(32).optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -33,5 +39,11 @@ export const env = parsed.data;
 if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN) {
   console.warn(
     "[knewton] Twilio creds missing — SMS / WhatsApp will console-log instead of sending.",
+  );
+}
+
+if (env.NODE_ENV === "production" && !env.CRON_SECRET) {
+  console.warn(
+    "[knewton] CRON_SECRET missing — auto-reminders disabled until set.",
   );
 }

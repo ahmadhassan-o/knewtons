@@ -31,6 +31,8 @@ const VERB_MAP: Record<string, string> = {
   template_deactivated: "template deactivated",
   template_cloned: "template cloned",
   fee_reminders_run: "fee reminders run",
+  fee_reminders_completed: "fee reminders run",
+  fee_reminders_failed: "fee reminder failure",
   signed_in: "signed in",
   signed_out: "signed out",
   signin_failed: "sign-in failed",
@@ -55,6 +57,7 @@ const DOMAIN_MAP: Record<string, string> = {
   marks: "Marks",
   communication: "Communication",
   notification_settings: "Notification settings",
+  cron: "Cron:",
 };
 
 export function formatAuditAction(action: string): string {
