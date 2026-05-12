@@ -41,6 +41,9 @@ export default async function SettingsLayout({
     ...(hasPermission(role, "manage_institution")
       ? [{ href: "/settings/institution", label: "Institution" }]
       : []),
+    ...(hasPermission(role, "manage_institution")
+      ? [{ href: "/settings/branding", label: "Branding" }]
+      : []),
     ...(hasPermission(role, "manage_branches")
       ? [{ href: "/settings/branches", label: "Branches" }]
       : []),
