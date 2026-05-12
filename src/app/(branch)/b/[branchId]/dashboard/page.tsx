@@ -18,18 +18,30 @@ import { memberships } from "@/db/schema/memberships";
 import { classes } from "@/db/schema/classes";
 import { users } from "@/db/schema/auth";
 import { getSubscriptionState } from "@/lib/subscription";
+import {
+  UserPlus,
+  Receipt,
+  CalendarCheck,
+  MessageSquare,
+  BarChart3,
+  GraduationCap,
+  Wallet,
+  Users as StaffIcon,
+  FileText,
+} from "lucide-react";
 import { WelcomeStrip } from "@/components/owner/dashboard/welcome-strip";
 import {
   OnboardingChecklist,
   type ChecklistItem,
 } from "@/components/owner/dashboard/onboarding-checklist";
 import { TrialCountdown } from "@/components/owner/dashboard/trial-countdown";
-import { OwnerMetricCard } from "@/components/owner/dashboard/metric-card";
 import {
   ActivityWidget,
   type ActivityItem,
 } from "@/components/owner/dashboard/activity-widget";
-import { BranchQuickActions } from "@/components/branch/dashboard/quick-actions";
+import { BranchSpotlight } from "@/components/branch/dashboard/branch-spotlight";
+import { StatCard } from "@/components/ui/stat-card";
+import { QuickActionsGrid } from "@/components/ui/quick-actions-grid";
 
 function firstName(name: string | null | undefined): string {
   if (!name) return "there";
@@ -168,6 +180,45 @@ export default async function BranchDashboardPage({
     time: "—",
   });
 
+  const branchActions = [
+    {
+      href: `/b/${branchId}/students/new`,
+      title: "Add student",
+      subtitle: "Enrol a new student",
+      icon: UserPlus,
+    },
+    {
+      href: `/b/${branchId}/fees/generate`,
+      title: "Generate vouchers",
+      subtitle: "Bulk fee billing",
+      icon: Receipt,
+    },
+    {
+      href: `/b/${branchId}/attendance`,
+      title: "Mark attendance",
+      subtitle: "Class register",
+      icon: CalendarCheck,
+    },
+    {
+      href: `/b/${branchId}/communications`,
+      title: "Send reminders",
+      subtitle: "WhatsApp / SMS",
+      icon: MessageSquare,
+    },
+    {
+      href: `/b/${branchId}/reports`,
+      title: "View reports",
+      subtitle: "Collection & attendance",
+      icon: BarChart3,
+    },
+    {
+      href: `/b/${branchId}/exams`,
+      title: "Open exams",
+      subtitle: "Marks & result cards",
+      icon: GraduationCap,
+    },
+  ];
+
   return (
     <div className="grid gap-6">
       <WelcomeStrip
@@ -182,40 +233,60 @@ export default async function BranchDashboardPage({
         <TrialCountdown daysLeft={trialDaysLeft} totalDays={14} />
       )}
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OwnerMetricCard
-          index={0}
-          label="Total students"
-          value={0}
-          subtitle="in this branch"
-          series={[0, 0, 0, 0, 0, 0, 0]}
-        />
-        <OwnerMetricCard
-          index={1}
-          label="Today's collection"
-          value={"Rs 0"}
-          subtitle="PKR · today"
-          series={[0, 0, 0, 0, 0, 0, 0]}
-        />
-        <OwnerMetricCard
-          index={2}
-          label="Active staff"
-          value={totalActiveStaff}
-          subtitle="in this branch + owners"
-          series={[0, 0, 0, 0, 0, 0, totalActiveStaff]}
-        />
-        <OwnerMetricCard
-          index={3}
-          label="Pending vouchers"
-          value={0}
-          subtitle="awaiting payment"
-          series={[0, 0, 0, 0, 0, 0, 0]}
-        />
-      </section>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid min-w-0 gap-6">
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              index={0}
+              icon={<GraduationCap className="size-3.5" />}
+              label="Students"
+              value={0}
+              subtitle="enrolled in this branch"
+              series={[0, 0, 0, 0, 0, 0, 0]}
+            />
+            <StatCard
+              index={1}
+              icon={<Wallet className="size-3.5" />}
+              label="Today's collection"
+              value="Rs 0"
+              subtitle="PKR · today"
+              series={[0, 0, 0, 0, 0, 0, 0]}
+            />
+            <StatCard
+              index={2}
+              icon={<StaffIcon className="size-3.5" />}
+              label="Active staff"
+              value={totalActiveStaff}
+              subtitle="branch + institution"
+              series={[0, 0, 0, 0, 0, 0, totalActiveStaff]}
+            />
+            <StatCard
+              index={3}
+              icon={<FileText className="size-3.5" />}
+              label="Pending vouchers"
+              value={0}
+              subtitle="awaiting payment"
+              series={[0, 0, 0, 0, 0, 0, 0]}
+            />
+          </section>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <BranchQuickActions branchId={branchId} />
-        <ActivityWidget items={activity} />
+          <QuickActionsGrid
+            title="Quick actions"
+            subtitle="Common tasks at your fingertips."
+            actions={branchActions}
+          />
+        </div>
+
+        <div className="grid gap-6">
+          <BranchSpotlight
+            branchName={branch.name}
+            totalActiveStaff={totalActiveStaff}
+            branchClassCount={branchClassCount}
+            totalStudents={0}
+            thisMonthCollectionLabel="Rs 0"
+          />
+          <ActivityWidget items={activity} />
+        </div>
       </div>
     </div>
   );

@@ -1,14 +1,12 @@
-// Welcome strip for the dashboard. Server-renderable; the time-of-day
-// greeting is decided at request time using Pakistan Standard Time
-// (Asia/Karachi). Doesn't render a card — just one line of warm intro
-// followed by a meta line with date + institution + branch context.
+// PEMS-style greeting strip. "Hi <Name>! 👋" headline, a soft contextual
+// subtitle, plus a meta line with the current date + the institution / branch
+// label. Time-of-day decision is made at request time using Pakistan
+// Standard Time so the wording matches the user's clock.
 import { format } from "date-fns";
 
-function greetingForKarachi(now: Date): string {
-  // Asia/Karachi is UTC+5; we rebuild the local hour by adjusting the UTC
-  // hour from the server-side Date. Using Intl.DateTimeFormat avoids
-  // pulling in a tz library but is overkill here — a manual offset is
-  // fine and deterministic across deploy environments.
+function timeOfDayForKarachi(now: Date): "morning" | "afternoon" | "evening" {
+  // Asia/Karachi is UTC+5; using Intl.DateTimeFormat picks up the right hour
+  // independent of where the Vercel region happens to render.
   const hour = Number(
     new Intl.DateTimeFormat("en-PK", {
       timeZone: "Asia/Karachi",
@@ -16,10 +14,9 @@ function greetingForKarachi(now: Date): string {
       hour12: false,
     }).format(now),
   );
-  if (Number.isNaN(hour)) return "Hello";
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+  if (Number.isNaN(hour) || hour < 12) return "morning";
+  if (hour < 17) return "afternoon";
+  return "evening";
 }
 
 export function WelcomeStrip({
@@ -33,16 +30,19 @@ export function WelcomeStrip({
   branchLabel: string;
   now?: Date;
 }) {
-  const greeting = greetingForKarachi(now);
+  const tod = timeOfDayForKarachi(now);
   const dateLabel = format(now, "EEEE, MMMM d, yyyy");
   return (
     <section>
-      <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-        {greeting}, {firstName}.
+      <h1 className="text-2xl font-semibold tracking-tight text-gray-900 md:text-[28px]">
+        Hi {firstName}! <span aria-hidden>👋</span>
       </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {dateLabel} · <span className="font-medium text-foreground">{institutionName}</span>{" "}
-        · {branchLabel}
+      <p className="mt-1 text-sm text-gray-500">
+        Good {tod} — here's what's happening at{" "}
+        <span className="font-medium text-gray-700">{institutionName}</span> today.
+      </p>
+      <p className="mt-1 text-xs text-gray-400">
+        {dateLabel} · {branchLabel}
       </p>
     </section>
   );

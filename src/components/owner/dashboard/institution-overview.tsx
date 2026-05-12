@@ -14,12 +14,12 @@ import {
   TrendingUp,
   Building2,
 } from "lucide-react";
-import { motion } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { formatPKR } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { StatCard } from "@/components/ui/stat-card";
 import {
   Table,
   TableBody,
@@ -39,7 +39,7 @@ export function InstitutionOverview() {
   return (
     <section className="grid gap-4">
       <header>
-        <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">
           Institution overview
         </h2>
       </header>
@@ -48,23 +48,25 @@ export function InstitutionOverview() {
         {statsQuery.isLoading || !stats ? (
           <>
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-24 rounded-xl" />
+              <Skeleton key={i} className="h-32 rounded-xl" />
             ))}
           </>
         ) : (
           <>
             <StatCard
-              icon={<GraduationCap className="size-4" />}
+              index={0}
+              icon={<GraduationCap className="size-3.5" />}
               label="Students"
-              value={String(stats.totalStudents)}
+              value={stats.totalStudents.toLocaleString()}
               subtitle={`across ${stats.activeBranches} ${
                 stats.activeBranches === 1 ? "branch" : "branches"
               }`}
             />
             <StatCard
-              icon={<Briefcase className="size-4" />}
+              index={1}
+              icon={<Briefcase className="size-3.5" />}
               label="Staff"
-              value={String(stats.totalStaff)}
+              value={stats.totalStaff.toLocaleString()}
               subtitle={
                 <PerBranchStaffSubtitle
                   branches={perBranchQuery.data ?? null}
@@ -73,17 +75,23 @@ export function InstitutionOverview() {
               }
             />
             <StatCard
-              icon={<DollarSign className="size-4" />}
-              label="This month's collection"
+              index={2}
+              icon={<DollarSign className="size-3.5" />}
+              label="Collected · MTD"
               value={formatPKR(stats.thisMonthCollection)}
               subtitle={`${formatPKR(stats.thisMonthPending)} pending`}
             />
             <StatCard
-              icon={<AlertCircle className="size-4" />}
+              index={3}
+              icon={<AlertCircle className="size-3.5" />}
               label="Defaulters"
-              value={String(stats.totalDefaulters)}
-              subtitle="students with overdue fees"
-              tone={stats.totalDefaulters > 0 ? "warning" : "neutral"}
+              value={stats.totalDefaulters.toLocaleString()}
+              subtitle="overdue fees"
+              trend={
+                stats.totalDefaulters > 0
+                  ? { delta: "needs review", direction: "down" }
+                  : { delta: "all clear", direction: "up" }
+              }
             />
           </>
         )}
@@ -99,57 +107,6 @@ export function InstitutionOverview() {
         data={perBranchQuery.data}
       />
     </section>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Stat cards                                                                 */
-/* -------------------------------------------------------------------------- */
-
-function StatCard({
-  icon,
-  label,
-  value,
-  subtitle,
-  tone = "neutral",
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  subtitle: React.ReactNode;
-  tone?: "neutral" | "warning";
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-      className={cn(
-        "rounded-xl border border-border-soft bg-card px-4 py-3 shadow-[0_1px_0_rgba(20,26,16,0.03)]",
-        tone === "warning" && "border-warning/30 bg-warning-bg/30",
-      )}
-    >
-      <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.1em] text-muted-foreground">
-        <span
-          className={cn(
-            "text-primary-700",
-            tone === "warning" && "text-warning-fg",
-          )}
-        >
-          {icon}
-        </span>
-        {label}
-      </div>
-      <p
-        className={cn(
-          "mt-1.5 font-heading text-2xl font-semibold",
-          tone === "warning" ? "text-warning-fg" : "text-foreground",
-        )}
-      >
-        {value}
-      </p>
-      <p className="text-xs text-muted-foreground">{subtitle}</p>
-    </motion.div>
   );
 }
 
@@ -188,10 +145,10 @@ function CollectionTrendCard({
   data: TrendPoint[] | undefined;
 }) {
   return (
-    <section className="rounded-2xl border border-border-soft bg-card shadow-[0_1px_0_rgba(20,26,16,0.03)]">
-      <header className="flex items-center gap-2 border-b border-border-soft px-5 py-3">
-        <TrendingUp className="size-4 text-primary-700" />
-        <h3 className="text-sm font-semibold text-foreground">
+    <section className="rounded-xl border border-black/[0.04] bg-white shadow-[0_1px_3px_0_rgba(0,0,0,0.04),0_1px_2px_0_rgba(0,0,0,0.02)]">
+      <header className="flex items-center gap-2 border-b border-gray-100 px-6 py-4">
+        <TrendingUp className="size-4 text-primary-600" />
+        <h3 className="text-sm font-semibold text-gray-900">
           Collection trend (30 days)
         </h3>
       </header>
@@ -284,10 +241,10 @@ function BranchPerformanceTable({
   data: PerBranchRow[] | undefined;
 }) {
   return (
-    <section className="rounded-2xl border border-border-soft bg-card shadow-[0_1px_0_rgba(20,26,16,0.03)]">
-      <header className="flex items-center gap-2 border-b border-border-soft px-5 py-3">
-        <Building2 className="size-4 text-primary-700" />
-        <h3 className="text-sm font-semibold text-foreground">
+    <section className="rounded-xl border border-black/[0.04] bg-white shadow-[0_1px_3px_0_rgba(0,0,0,0.04),0_1px_2px_0_rgba(0,0,0,0.02)]">
+      <header className="flex items-center gap-2 border-b border-gray-100 px-6 py-4">
+        <Building2 className="size-4 text-primary-600" />
+        <h3 className="text-sm font-semibold text-gray-900">
           Branch performance
         </h3>
       </header>

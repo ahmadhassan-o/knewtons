@@ -1,12 +1,10 @@
-// Branch shell sidebar — operational. Same visual language as the owner
-// sidebar (deep indigo surface, sticky, brand-500 active pill that slides
-// via Framer's layoutId trick) but a different `layoutId` so an open mobile
-// drawer doesn't cross-animate with the owner shell underneath.
+// Branch shell sidebar — PEMS-style light surface. Same visual language as
+// the owner sidebar (white bg, soft tinted active state, brand-500 vertical
+// bar on the active item), scoped to the branch path.
 "use client";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   Home,
   Users,
@@ -35,7 +33,7 @@ type NavItem = {
   permission?: Permission;
 };
 
-const PRIMARY_NAV: NavItem[] = [
+const OPERATIONS_NAV: NavItem[] = [
   { segment: "/dashboard", label: "Dashboard", icon: Home },
   {
     segment: "/students",
@@ -57,6 +55,9 @@ const PRIMARY_NAV: NavItem[] = [
     permission: "view_attendance",
   },
   { segment: "/exams", label: "Exams", icon: GraduationCap, permission: "view_exams" },
+];
+
+const COMMS_NAV: NavItem[] = [
   {
     segment: "/communications",
     label: "Communications",
@@ -101,7 +102,10 @@ export function BranchSidebar({
   const pathname = usePathname() ?? "/";
   const base = `/b/${branchId}`;
 
-  const visiblePrimary = PRIMARY_NAV.filter(
+  const visibleOps = OPERATIONS_NAV.filter(
+    (item) => !item.permission || hasPermission(role, item.permission),
+  );
+  const visibleComms = COMMS_NAV.filter(
     (item) => !item.permission || hasPermission(role, item.permission),
   );
   const visibleSecondary = SECONDARY_NAV.filter(
@@ -111,53 +115,73 @@ export function BranchSidebar({
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-primary-800 bg-primary-900 text-white",
+        "flex shrink-0 flex-col border-r border-gray-100 bg-white text-gray-700",
         variant === "desktop"
-          ? "sticky top-0 hidden h-screen w-[220px] md:flex"
+          ? "sticky top-0 hidden h-screen w-[240px] md:flex"
           : "h-full w-full",
       )}
     >
-      <div className="flex h-14 items-center border-b border-primary-800 px-5">
-        <Logo size="sm" href={`${base}/dashboard`} inverse />
+      <div className="flex h-16 items-center border-b border-gray-100 px-5">
+        <Logo size="sm" href={`${base}/dashboard`} />
       </div>
 
-      <div className="flex items-start gap-2 border-b border-primary-800 px-5 py-3">
-        <div className="min-w-0 flex-1">
+      <div className="border-b border-gray-100 px-5 py-3">
+        <p
+          className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500"
+          title={institutionName}
+        >
+          {institutionName}
+        </p>
+        <div className="mt-0.5 flex items-center gap-1.5">
           <p
-            className="truncate text-[11px] uppercase tracking-[0.12em] text-white/60"
-            title={institutionName}
-          >
-            {institutionName}
-          </p>
-          <p
-            className="mt-0.5 truncate text-sm font-medium leading-tight text-white"
+            className="truncate text-sm font-semibold leading-tight text-gray-900"
             title={branchName}
           >
             {branchName}
           </p>
-          <span className="mt-1 inline-block rounded bg-primary-700 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-white">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-primary-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-primary-700 ring-1 ring-inset ring-primary-200">
             Branch
           </span>
         </div>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3">
-        {visiblePrimary.map(({ segment, label, icon: Icon }) => {
-          const href = `${base}${segment}`;
-          return (
-            <NavLink
-              key={segment}
-              href={href}
-              label={label}
-              icon={Icon}
-              active={isActive(pathname, href)}
-              onClick={onNavigate}
-            />
-          );
-        })}
+      <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
+        <NavSection title="Operations">
+          {visibleOps.map(({ segment, label, icon: Icon }) => {
+            const href = `${base}${segment}`;
+            return (
+              <NavLink
+                key={segment}
+                href={href}
+                label={label}
+                icon={Icon}
+                active={isActive(pathname, href)}
+                onClick={onNavigate}
+              />
+            );
+          })}
+        </NavSection>
+
+        {visibleComms.length > 0 && (
+          <NavSection title="Outreach">
+            {visibleComms.map(({ segment, label, icon: Icon }) => {
+              const href = `${base}${segment}`;
+              return (
+                <NavLink
+                  key={segment}
+                  href={href}
+                  label={label}
+                  icon={Icon}
+                  active={isActive(pathname, href)}
+                  onClick={onNavigate}
+                />
+              );
+            })}
+          </NavSection>
+        )}
+
         {visibleSecondary.length > 0 && (
-          <div className="mt-auto flex flex-col gap-1 pt-2">
-            <div className="my-1 h-px bg-primary-800" />
+          <div className="mt-auto flex flex-col gap-0.5 border-t border-gray-100 pt-3">
             {visibleSecondary.map(({ segment, label, icon: Icon }) => {
               const href = `${base}${segment}`;
               return (
@@ -175,6 +199,23 @@ export function BranchSidebar({
         )}
       </nav>
     </aside>
+  );
+}
+
+function NavSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+        {title}
+      </p>
+      {children}
+    </div>
   );
 }
 
@@ -198,22 +239,23 @@ function NavLink({
       className={cn(
         "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
         active
-          ? "text-white"
-          : "text-white/75 hover:bg-primary-800 hover:text-white",
+          ? "bg-primary-50 text-primary-700"
+          : "text-gray-700 hover:bg-gray-50",
       )}
     >
       {active && (
-        <motion.span
-          layoutId="active-branch-nav"
+        <span
           aria-hidden
-          className="absolute inset-0 rounded-lg bg-primary-500"
-          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+          className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-primary-500"
         />
       )}
-      <span className="relative z-10 inline-flex items-center gap-2.5">
-        <Icon className="size-4" />
-        {label}
-      </span>
+      <Icon
+        className={cn(
+          "size-4 shrink-0",
+          active ? "text-primary-600" : "text-gray-400",
+        )}
+      />
+      <span className="truncate">{label}</span>
     </Link>
   );
 }

@@ -20,19 +20,19 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-primary-700",
+          "bg-primary-600 text-primary-foreground hover:bg-primary-700 shadow-sm",
         action:
-          "bg-action text-action-foreground hover:bg-action-hover shadow-[0_1px_0_rgba(0,0,0,0.04)]",
+          "bg-action text-action-foreground hover:bg-action-hover shadow-sm",
         accent:
-          "bg-accent text-accent-foreground hover:bg-accent-hover",
+          "bg-accent text-accent-foreground hover:bg-accent-hover shadow-sm",
         outline:
-          "border-primary-600 bg-transparent text-primary-600 hover:bg-primary-600 hover:text-primary-foreground",
+          "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm",
         secondary:
-          "border-primary-600 bg-transparent text-primary-600 hover:bg-primary-600 hover:text-primary-foreground",
+          "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm",
         ghost:
           "text-primary-600 hover:bg-primary-50 hover:text-primary-700",
         destructive:
-          "bg-danger-bg text-danger-fg hover:bg-danger hover:text-white",
+          "bg-red-600 text-white hover:bg-red-700 shadow-sm",
         link: "text-primary-600 underline-offset-4 hover:underline hover:translate-y-0",
       },
       size: {

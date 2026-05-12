@@ -23,16 +23,20 @@ export function EmptyState({
     return (
       <div
         className={cn(
-          "flex items-center justify-between rounded-lg border border-dashed border-admin bg-background-admin-subtle px-4 py-3 text-sm",
+          "flex items-center justify-between rounded-lg border border-dashed border-gray-200 bg-gray-50/60 px-4 py-3 text-sm",
           className,
         )}
       >
         <div className="flex items-center gap-3">
-          {icon && <span className="text-primary-600">{icon}</span>}
+          {icon && (
+            <span className="grid size-9 place-items-center rounded-full bg-gray-100 text-gray-500">
+              {icon}
+            </span>
+          )}
           <div>
-            <span className="font-medium text-foreground">{title}</span>
+            <span className="font-medium text-gray-900">{title}</span>
             {description && (
-              <span className="ml-2 text-muted-foreground">{description}</span>
+              <span className="ml-2 text-gray-500">{description}</span>
             )}
           </div>
         </div>
@@ -44,14 +48,18 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-xl border border-admin bg-card px-6 py-12 text-center",
+        "flex flex-col items-center justify-center rounded-xl border border-black/[0.04] bg-white px-6 py-12 text-center shadow-[0_1px_3px_0_rgba(0,0,0,0.04),0_1px_2px_0_rgba(0,0,0,0.02)]",
         className,
       )}
     >
-      {icon && <div className="mb-4 text-primary-600">{icon}</div>}
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      {icon && (
+        <div className="mb-4 grid size-12 place-items-center rounded-full bg-gray-100 text-gray-500">
+          {icon}
+        </div>
+      )}
+      <h3 className="text-base font-semibold text-gray-900">{title}</h3>
       {description && (
-        <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>
+        <p className="mt-1 max-w-sm text-sm text-gray-500">{description}</p>
       )}
       {action && <div className="mt-5">{action}</div>}
     </div>

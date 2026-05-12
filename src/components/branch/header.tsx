@@ -15,6 +15,7 @@ import {
   Check,
   ArrowLeft,
   UserRound,
+  Search,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { trpc } from "@/lib/trpc";
@@ -112,7 +113,7 @@ export function BranchHeader({
   const displaySecondary = isBranchSession ? branchName : user.email;
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border-soft bg-card px-4 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-gray-100 bg-white px-4 sm:px-6">
       {onOpenMobileNav && (
         <Button
           variant="ghost"
@@ -125,7 +126,7 @@ export function BranchHeader({
         </Button>
       )}
 
-      <div className="hidden min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground sm:flex">
+      <div className="hidden min-w-0 items-center gap-2 text-sm text-muted-foreground lg:flex">
         <span className="truncate font-medium text-foreground" title={institutionName}>
           {institutionName}
         </span>
@@ -137,10 +138,9 @@ export function BranchHeader({
         <span className="truncate">{sectionLabel(pathname, branchId)}</span>
       </div>
 
-      {/* Branch switcher — only super-users see it. Mobile shrinks the
-          breadcrumb away; the switcher takes the spare room. */}
+      {/* Branch switcher — only super-users see it. */}
       {isSuperUser && switcherBranches && switcherBranches.length > 1 && (
-        <div className="flex flex-1 items-center justify-center sm:flex-none sm:justify-start">
+        <div className="flex items-center">
           <BranchCrossSwitcher
             branches={switcherBranches}
             activeBranchId={branchId}
@@ -148,18 +148,31 @@ export function BranchHeader({
         </div>
       )}
 
+      <div className="mx-auto hidden w-full max-w-[480px] flex-1 sm:flex">
+        <BranchSearchBar />
+      </div>
+
       <div className="ml-auto flex items-center gap-1">
-        <Button variant="ghost" size="icon-sm" aria-label="Notifications">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Notifications"
+          className="relative"
+        >
           <Bell className="size-4" />
+          <span
+            aria-hidden
+            className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-red-500 ring-2 ring-white"
+          />
         </Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-primary-50"
+              className="flex items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-gray-50"
             >
-              <span className="grid size-8 place-items-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700">
+              <span className="grid size-8 place-items-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700 ring-1 ring-inset ring-primary-200">
                 {isBranchSession ? <Building2 className="size-4" /> : initialsOf(user.name)}
               </span>
               <span className="hidden text-left lg:block">
@@ -275,5 +288,22 @@ function BranchCrossSwitcher({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+// Static-looking search trigger. Not wired up yet; visual polish only.
+function BranchSearchBar() {
+  return (
+    <button
+      type="button"
+      aria-label="Search"
+      className="group/search inline-flex h-9 w-full items-center gap-2 rounded-full bg-gray-50 px-3.5 text-sm text-gray-500 ring-1 ring-inset ring-gray-200 transition hover:bg-white hover:ring-gray-300 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+    >
+      <Search className="size-4 shrink-0 text-gray-400" />
+      <span className="flex-1 truncate text-left">Search students, classes, vouchers…</span>
+      <kbd className="hidden h-5 items-center rounded border border-gray-200 bg-white px-1.5 text-[10px] font-medium text-gray-500 sm:inline-flex">
+        /
+      </kbd>
+    </button>
   );
 }

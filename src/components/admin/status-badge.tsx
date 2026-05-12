@@ -14,12 +14,12 @@ type Status =
   | string;
 
 const STYLES: Record<string, string> = {
-  active: "bg-success-bg text-success-fg ring-success/20",
-  trialing: "bg-info-bg text-info-fg ring-info/20",
-  past_due: "bg-warning-bg text-warning-fg ring-warning/20",
-  cancelled: "bg-danger-bg text-danger-fg ring-danger/20",
-  expired: "bg-danger-bg text-danger-fg ring-danger/20",
-  suspended: "bg-background-subtle text-tertiary-foreground ring-border-soft",
+  active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  trialing: "bg-sky-50 text-sky-700 ring-sky-200",
+  past_due: "bg-amber-50 text-amber-700 ring-amber-200",
+  cancelled: "bg-red-50 text-red-700 ring-red-200",
+  expired: "bg-red-50 text-red-700 ring-red-200",
+  suspended: "bg-gray-50 text-gray-700 ring-gray-200",
 };
 
 const LABELS: Record<string, string> = {
@@ -32,12 +32,12 @@ const LABELS: Record<string, string> = {
 };
 
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
-  const style = STYLES[status] ?? "bg-background-subtle text-tertiary-foreground ring-border-soft";
+  const style = STYLES[status] ?? "bg-gray-50 text-gray-700 ring-gray-200";
   const label = LABELS[status] ?? status;
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1",
+        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset",
         style,
         className,
       )}

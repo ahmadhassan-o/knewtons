@@ -20,6 +20,14 @@ import { branches } from "@/db/schema/branches";
 import { academicYears } from "@/db/schema/academics";
 import { classes } from "@/db/schema/classes";
 import { getSubscriptionState } from "@/lib/subscription";
+import {
+  UserPlus,
+  Receipt,
+  Megaphone,
+  Wallet,
+  BarChart3,
+  GitBranchPlus,
+} from "lucide-react";
 import { WelcomeStrip } from "@/components/owner/dashboard/welcome-strip";
 import {
   OnboardingChecklist,
@@ -27,10 +35,12 @@ import {
 } from "@/components/owner/dashboard/onboarding-checklist";
 import { TrialCountdown } from "@/components/owner/dashboard/trial-countdown";
 import { InstitutionOverview } from "@/components/owner/dashboard/institution-overview";
+import { OwnerSpotlight } from "@/components/owner/dashboard/owner-spotlight";
 import {
   ActivityWidget,
   type ActivityItem,
 } from "@/components/owner/dashboard/activity-widget";
+import { QuickActionsGrid } from "@/components/ui/quick-actions-grid";
 
 const OWNER_SHELL_ROLES = new Set(["owner", "hr"]);
 
@@ -216,6 +226,56 @@ export default async function DashboardPage() {
   const showOverview =
     !!institution.onboardingCompletedAt && totalActiveBranches > 0;
 
+  // Quick action targets — branch-scoped links need a default branch ID.
+  // We use the head office if present, otherwise the first active branch.
+  const headOfficeForActions =
+    branchRows.find((b) => b.isHeadOffice && b.isActive) ??
+    branchRows.find((b) => b.isActive);
+  const defaultBranchId = headOfficeForActions?.id ?? null;
+
+  const ownerActions = [
+    ...(defaultBranchId
+      ? [
+          {
+            href: `/b/${defaultBranchId}/students/new`,
+            title: "Add student",
+            subtitle: "Enrol a new student",
+            icon: UserPlus,
+          },
+          {
+            href: `/b/${defaultBranchId}/fees/generate`,
+            title: "Generate vouchers",
+            subtitle: "Bulk fee billing",
+            icon: Receipt,
+          },
+          {
+            href: `/b/${defaultBranchId}/fees`,
+            title: "Record payment",
+            subtitle: "Mark a voucher paid",
+            icon: Wallet,
+          },
+          {
+            href: `/b/${defaultBranchId}/reports`,
+            title: "View reports",
+            subtitle: "Collection & attendance",
+            icon: BarChart3,
+          },
+        ]
+      : []),
+    {
+      href: "/dashboard/announcements",
+      title: "Send announcement",
+      subtitle: "Notify your team",
+      icon: Megaphone,
+    },
+    {
+      href: "/settings/branches/new",
+      title: "Add branch",
+      subtitle: "Open a new location",
+      icon: GitBranchPlus,
+    },
+  ];
+
   return (
     <div className="grid gap-6">
       <WelcomeStrip
@@ -224,15 +284,37 @@ export default async function DashboardPage() {
         branchLabel={`${totalActiveBranches} ${totalActiveBranches === 1 ? "branch" : "branches"}`}
       />
 
-      {showOverview && <InstitutionOverview />}
-
       <OnboardingChecklist items={checklist} />
 
       {showTrial && trialDaysLeft > 0 && (
         <TrialCountdown daysLeft={trialDaysLeft} totalDays={14} />
       )}
 
-      <ActivityWidget items={activity} />
+      {showOverview ? (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid min-w-0 gap-6">
+            <InstitutionOverview />
+            <QuickActionsGrid
+              title="Quick actions"
+              subtitle="Common tasks at your fingertips."
+              actions={ownerActions}
+            />
+          </div>
+          <div className="grid gap-6">
+            <OwnerSpotlight activeBranches={totalActiveBranches} />
+            <ActivityWidget items={activity} />
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <QuickActionsGrid
+            title="Quick actions"
+            subtitle="Common tasks at your fingertips."
+            actions={ownerActions}
+          />
+          <ActivityWidget items={activity} />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
-// Admin top bar. White surface, soft bottom border. Settings ghost button +
-// initials-avatar dropdown (My profile placeholder, Sign out).
+// Admin top bar. White surface, soft bottom border. Centered search trigger,
+// notification bell with red dot indicator, initials-avatar dropdown.
 "use client";
 import { useRouter } from "next/navigation";
-import { LogOut, Settings, UserRound, ChevronDown } from "lucide-react";
+import { Bell, LogOut, Search, UserRound, ChevronDown } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,19 +33,33 @@ export function AdminHeader({ userName, userEmail }: { userName: string; userEma
     router.refresh();
   }
   return (
-    <header className="flex h-16 items-center justify-between border-b border-admin bg-card px-8">
-      <span className="text-sm text-muted-foreground">Knewtons control panel</span>
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" aria-label="Settings">
-          <Settings className="size-4" />
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-gray-100 bg-white px-6 sm:px-8">
+      <span className="hidden text-sm text-muted-foreground lg:inline">
+        Knewtons control panel
+      </span>
+      <div className="mx-auto hidden w-full max-w-[480px] flex-1 sm:flex">
+        <AdminSearchBar />
+      </div>
+      <div className="ml-auto flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Notifications"
+          className="relative"
+        >
+          <Bell className="size-4" />
+          <span
+            aria-hidden
+            className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-red-500 ring-2 ring-white"
+          />
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex items-center gap-2 rounded-full px-1.5 py-1 hover:bg-primary-50"
+              className="flex items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-gray-50"
             >
-              <span className="grid size-8 place-items-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700">
+              <span className="grid size-8 place-items-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700 ring-1 ring-inset ring-primary-200">
                 {initialsOf(userName)}
               </span>
               <span className="hidden text-left sm:block">
@@ -76,5 +90,21 @@ export function AdminHeader({ userName, userEmail }: { userName: string; userEma
         </DropdownMenu>
       </div>
     </header>
+  );
+}
+
+function AdminSearchBar() {
+  return (
+    <button
+      type="button"
+      aria-label="Search"
+      className="group/search inline-flex h-9 w-full items-center gap-2 rounded-full bg-gray-50 px-3.5 text-sm text-gray-500 ring-1 ring-inset ring-gray-200 transition hover:bg-white hover:ring-gray-300 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+    >
+      <Search className="size-4 shrink-0 text-gray-400" />
+      <span className="flex-1 truncate text-left">Search tenants, users, plans…</span>
+      <kbd className="hidden h-5 items-center rounded border border-gray-200 bg-white px-1.5 text-[10px] font-medium text-gray-500 sm:inline-flex">
+        /
+      </kbd>
+    </button>
   );
 }

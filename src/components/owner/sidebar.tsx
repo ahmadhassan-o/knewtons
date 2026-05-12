@@ -1,17 +1,16 @@
-// Owner shell sidebar — institution-wide oversight only. Day-to-day
-// operational modules (students, fees, attendance, exams, comms, reports)
-// live under the BRANCH shell at /b/<branchId>/...; this sidebar surfaces
-// the things an owner manages across branches: dashboard, the branches
-// index, team, subscription, settings, help.
+// Owner shell sidebar — PEMS-style light surface. White background, soft
+// section headers ("WORKSPACE", "ACCOUNT"), tinted active state (primary-50
+// bg + primary-700 text) plus a 3px brand vertical bar on the active item's
+// left edge. Day-to-day operational modules live under the BRANCH shell;
+// this sidebar surfaces institution-wide actions only.
 //
-// HR is treated as an institution-wide non-owner role. They see Dashboard,
-// Team, Settings, Help — but NOT Branches or Subscription, which require
+// HR is treated as an institution-wide non-owner role: Dashboard, Team,
+// Settings, Help — but NOT Branches or Subscription, which require
 // manage_branches / manage_subscription respectively.
 "use client";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   Home,
   GitBranch,
@@ -40,7 +39,7 @@ type NavItem = {
   permission?: Permission;
 };
 
-const PRIMARY_NAV: NavItem[] = [
+const WORKSPACE_NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: Home },
   {
     href: "/dashboard/compare",
@@ -61,6 +60,9 @@ const PRIMARY_NAV: NavItem[] = [
     icon: Megaphone,
     permission: "manage_communications",
   },
+];
+
+const ACCOUNT_NAV: NavItem[] = [
   { href: "/settings/team", label: "Team", icon: Users, permission: "manage_team" },
   {
     href: "/settings/subscription",
@@ -106,7 +108,10 @@ export function OwnerSidebar({
 }) {
   const pathname = usePathname() ?? "/";
 
-  const visiblePrimary = PRIMARY_NAV.filter(
+  const visibleWorkspace = WORKSPACE_NAV.filter(
+    (item) => !item.permission || hasPermission(role, item.permission),
+  );
+  const visibleAccount = ACCOUNT_NAV.filter(
     (item) => !item.permission || hasPermission(role, item.permission),
   );
 
@@ -115,46 +120,58 @@ export function OwnerSidebar({
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-primary-800 bg-primary-900 text-white",
+        "flex shrink-0 flex-col border-r border-gray-100 bg-white text-gray-700",
         variant === "desktop"
-          ? "sticky top-0 hidden h-screen w-[220px] md:flex"
+          ? "sticky top-0 hidden h-screen w-[240px] md:flex"
           : "h-full w-full",
       )}
     >
-      <div className="flex h-14 items-center border-b border-primary-800 px-5">
-        <Logo size="sm" href="/dashboard" inverse />
+      <div className="flex h-16 items-center border-b border-gray-100 px-5">
+        <Logo size="sm" href="/dashboard" />
       </div>
 
-      <div className="flex items-center gap-2 border-b border-primary-800 px-5 py-3">
-        <div className="min-w-0 flex-1">
-          <p
-            className="truncate text-sm font-semibold leading-tight text-white"
-            title={institutionName}
-          >
-            {institutionName}
-          </p>
-          <p className="mt-0.5 text-[11px] uppercase tracking-[0.12em] text-white/60">
-            {isOwner ? (
-              <span className="font-bold text-accent">Owner</span>
-            ) : (
-              ROLE_LABELS[role]
-            )}
-          </p>
-        </div>
+      <div className="border-b border-gray-100 px-5 py-3">
+        <p
+          className="truncate text-sm font-semibold leading-tight text-gray-900"
+          title={institutionName}
+        >
+          {institutionName}
+        </p>
+        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+          {isOwner ? ROLE_LABELS.owner : ROLE_LABELS[role]}
+        </p>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3">
-        {visiblePrimary.map(({ href, label, icon: Icon }) => (
-          <NavLink
-            key={href}
-            href={href}
-            label={label}
-            icon={Icon}
-            active={isActive(pathname, href)}
-            onClick={onNavigate}
-          />
-        ))}
-        <div className="mt-auto flex flex-col gap-1 pt-2">
+      <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
+        <NavSection title="Workspace">
+          {visibleWorkspace.map(({ href, label, icon: Icon }) => (
+            <NavLink
+              key={href}
+              href={href}
+              label={label}
+              icon={Icon}
+              active={isActive(pathname, href)}
+              onClick={onNavigate}
+            />
+          ))}
+        </NavSection>
+
+        {visibleAccount.length > 0 && (
+          <NavSection title="Account">
+            {visibleAccount.map(({ href, label, icon: Icon }) => (
+              <NavLink
+                key={href}
+                href={href}
+                label={label}
+                icon={Icon}
+                active={isActive(pathname, href)}
+                onClick={onNavigate}
+              />
+            ))}
+          </NavSection>
+        )}
+
+        <div className="mt-auto flex flex-col gap-0.5 border-t border-gray-100 pt-3">
           {SECONDARY_NAV.map(({ href, label, icon: Icon }) => (
             <NavLink
               key={href}
@@ -168,6 +185,23 @@ export function OwnerSidebar({
         </div>
       </nav>
     </aside>
+  );
+}
+
+function NavSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+        {title}
+      </p>
+      {children}
+    </div>
   );
 }
 
@@ -191,22 +225,23 @@ function NavLink({
       className={cn(
         "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
         active
-          ? "text-white"
-          : "text-white/75 hover:bg-primary-800 hover:text-white",
+          ? "bg-primary-50 text-primary-700"
+          : "text-gray-700 hover:bg-gray-50",
       )}
     >
       {active && (
-        <motion.span
-          layoutId="active-owner-nav"
+        <span
           aria-hidden
-          className="absolute inset-0 rounded-lg bg-primary-500"
-          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+          className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-primary-500"
         />
       )}
-      <span className="relative z-10 inline-flex items-center gap-2.5">
-        <Icon className="size-4" />
-        {label}
-      </span>
+      <Icon
+        className={cn(
+          "size-4 shrink-0",
+          active ? "text-primary-600" : "text-gray-400",
+        )}
+      />
+      <span className="truncate">{label}</span>
     </Link>
   );
 }
