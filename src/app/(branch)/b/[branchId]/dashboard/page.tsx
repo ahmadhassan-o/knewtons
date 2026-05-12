@@ -17,7 +17,6 @@ import { branches } from "@/db/schema/branches";
 import { memberships } from "@/db/schema/memberships";
 import { classes } from "@/db/schema/classes";
 import { users } from "@/db/schema/auth";
-import { getSubscriptionState } from "@/lib/subscription";
 import {
   UserPlus,
   Receipt,
@@ -34,7 +33,6 @@ import {
   OnboardingChecklist,
   type ChecklistItem,
 } from "@/components/owner/dashboard/onboarding-checklist";
-import { TrialCountdown } from "@/components/owner/dashboard/trial-countdown";
 import {
   ActivityWidget,
   type ActivityItem,
@@ -49,12 +47,6 @@ import { AlertTriangle, Calendar } from "lucide-react";
 function firstName(name: string | null | undefined): string {
   if (!name) return "there";
   return name.split(/\s+/)[0] ?? name;
-}
-
-function daysFromNow(target: Date | null | undefined): number {
-  if (!target) return 0;
-  const ms = target.getTime() - Date.now();
-  return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
 }
 
 export default async function BranchDashboardPage({
@@ -89,7 +81,6 @@ export default async function BranchDashboardPage({
     instWideStaffRow,
     classCountRow,
     headUserRow,
-    subState,
   ] = await Promise.all([
     db
       .select({ n: count() })
@@ -126,7 +117,6 @@ export default async function BranchDashboardPage({
           .where(eq(users.id, branch.headUserId))
           .limit(1)
       : Promise.resolve([] as { id: string; name: string }[]),
-    getSubscriptionState(db, institution.id),
   ]);
 
   const branchStaff = Number(branchScopedStaffRow[0]?.n ?? 0);
@@ -152,13 +142,8 @@ export default async function BranchDashboardPage({
     },
   ];
 
-  const showTrial =
-    subState.kind === "usable" &&
-    subState.subscription.status === "trialing" &&
-    !!subState.subscription.trialEndsAt;
-  const trialDaysLeft = showTrial
-    ? daysFromNow(subState.subscription.trialEndsAt)
-    : 0;
+  // Trial countdown moved to the app shell — rendered once at the top of
+  // the layout instead of inline on the dashboard. See TrialBanner.
 
   // Recent branch activity. Real activity logging lands later — for now
   // we seed from data we already have so the panel doesn't read empty.
@@ -231,10 +216,6 @@ export default async function BranchDashboardPage({
       />
 
       <OnboardingChecklist items={checklist} />
-
-      {showTrial && trialDaysLeft > 0 && (
-        <TrialCountdown daysLeft={trialDaysLeft} totalDays={14} />
-      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 gap-6">

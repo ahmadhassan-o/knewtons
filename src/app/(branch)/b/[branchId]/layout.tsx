@@ -25,6 +25,14 @@ import { ImpersonationBanner } from "@/components/admin/impersonation-banner";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { BranchShell } from "@/components/branch/shell";
 import { getSubscriptionState, isUsable, type SubscriptionState } from "@/lib/subscription";
+
+function trialDaysLeftFor(state: SubscriptionState): number | null {
+  if (state.kind !== "usable") return null;
+  const sub = state.subscription;
+  if (sub.status !== "trialing" || !sub.trialEndsAt) return null;
+  const ms = sub.trialEndsAt.getTime() - Date.now();
+  return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
+}
 import type { Role } from "@/lib/permissions";
 
 // HR is the only "super user" left at the layout level — they can roam
@@ -174,6 +182,7 @@ export default async function BranchLayout({
           switcherBranches={null}
           isSuperUser={false}
           isBranchSession
+          trialDaysLeft={trialDaysLeftFor(state)}
         >
           {children}
         </BranchShell>
@@ -263,6 +272,7 @@ export default async function BranchLayout({
         }}
         switcherBranches={switcherBranches}
         isSuperUser={isSuperUser}
+        trialDaysLeft={trialDaysLeftFor(state)}
       >
         {children}
       </BranchShell>

@@ -19,7 +19,6 @@ import { memberships } from "@/db/schema/memberships";
 import { branches } from "@/db/schema/branches";
 import { academicYears } from "@/db/schema/academics";
 import { classes } from "@/db/schema/classes";
-import { getSubscriptionState } from "@/lib/subscription";
 import {
   UserPlus,
   Receipt,
@@ -33,7 +32,6 @@ import {
   OnboardingChecklist,
   type ChecklistItem,
 } from "@/components/owner/dashboard/onboarding-checklist";
-import { TrialCountdown } from "@/components/owner/dashboard/trial-countdown";
 import { InstitutionOverview } from "@/components/owner/dashboard/institution-overview";
 import { OwnerSpotlight } from "@/components/owner/dashboard/owner-spotlight";
 import { OwnerPrimaryStat } from "@/components/owner/dashboard/primary-stat";
@@ -49,12 +47,6 @@ const OWNER_SHELL_ROLES = new Set(["owner", "hr"]);
 function firstName(name: string | null | undefined): string {
   if (!name) return "there";
   return name.split(/\s+/)[0] ?? name;
-}
-
-function daysFromNow(target: Date | null | undefined): number {
-  if (!target) return 0;
-  const ms = target.getTime() - Date.now();
-  return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
 }
 
 export default async function DashboardPage() {
@@ -97,7 +89,6 @@ export default async function DashboardPage() {
     activeBranchesRow,
     activeMembershipsRow,
     yearRows,
-    subState,
     classCountTotalRow,
   ] = await Promise.all([
     db
@@ -136,7 +127,6 @@ export default async function DashboardPage() {
       .where(eq(academicYears.institutionId, institution.id))
       .orderBy(asc(academicYears.createdAt))
       .limit(1),
-    getSubscriptionState(db, institution.id),
     db.select({ n: count() }).from(classes).where(eq(classes.isActive, true)),
   ]);
 
@@ -214,16 +204,8 @@ export default async function DashboardPage() {
   // dead in fresh tenants.
   activity.push({ kind: "wait", message: "Awaiting your first students", time: "—" });
 
-  // Trial countdown: only shown when subscription is in trialing state and
-  // a trialEndsAt is set in the future. We pull totalDays from the active
-  // plan if available; default to 14 to match the seed.
-  const showTrial =
-    subState.kind === "usable" &&
-    subState.subscription.status === "trialing" &&
-    !!subState.subscription.trialEndsAt;
-  const trialDaysLeft = showTrial
-    ? daysFromNow(subState.subscription.trialEndsAt)
-    : 0;
+  // Trial countdown moved to the app shell — rendered once at the top of
+  // the layout instead of inline on the dashboard. See TrialBanner.
 
   const showOverview =
     !!institution.onboardingCompletedAt && totalActiveBranches > 0;
@@ -287,10 +269,6 @@ export default async function DashboardPage() {
       />
 
       <OnboardingChecklist items={checklist} />
-
-      {showTrial && trialDaysLeft > 0 && (
-        <TrialCountdown daysLeft={trialDaysLeft} totalDays={14} />
-      )}
 
       {showOverview ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

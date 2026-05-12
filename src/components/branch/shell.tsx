@@ -7,6 +7,7 @@ import { BranchSidebar } from "./sidebar";
 import { BranchHeader, type BranchSwitcherOption } from "./header";
 import { BranchMobileNav } from "./mobile-nav";
 import { AnnouncementBanner } from "@/components/announcements/announcement-banner";
+import { TrialBanner } from "@/components/app/trial-banner";
 import type { Role } from "@/lib/permissions";
 
 export function BranchShell({
@@ -18,6 +19,7 @@ export function BranchShell({
   switcherBranches,
   isSuperUser,
   isBranchSession = false,
+  trialDaysLeft = null,
   children,
 }: {
   institutionName: string;
@@ -28,39 +30,43 @@ export function BranchShell({
   switcherBranches: BranchSwitcherOption[] | null;
   isSuperUser: boolean;
   isBranchSession?: boolean;
+  trialDaysLeft?: number | null;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   return (
-    <div className="flex min-h-screen bg-background-admin">
-      <BranchSidebar
-        institutionName={institutionName}
-        branchName={branchName}
-        branchId={branchId}
-        role={role}
-      />
-      <BranchMobileNav
-        open={mobileOpen}
-        onOpenChange={setMobileOpen}
-        institutionName={institutionName}
-        branchName={branchName}
-        branchId={branchId}
-        role={role}
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <BranchHeader
+    <div className="flex min-h-screen flex-col bg-background-admin">
+      <TrialBanner daysLeft={trialDaysLeft} />
+      <div className="flex flex-1">
+        <BranchSidebar
           institutionName={institutionName}
           branchName={branchName}
           branchId={branchId}
-          user={user}
-          switcherBranches={switcherBranches}
-          isSuperUser={isSuperUser}
-          isBranchSession={isBranchSession}
-          onOpenMobileNav={() => setMobileOpen(true)}
+          role={role}
         />
-        <AnnouncementBanner />
-        <main className="flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8">{children}</main>
+        <BranchMobileNav
+          open={mobileOpen}
+          onOpenChange={setMobileOpen}
+          institutionName={institutionName}
+          branchName={branchName}
+          branchId={branchId}
+          role={role}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <BranchHeader
+            institutionName={institutionName}
+            branchName={branchName}
+            branchId={branchId}
+            user={user}
+            switcherBranches={switcherBranches}
+            isSuperUser={isSuperUser}
+            isBranchSession={isBranchSession}
+            onOpenMobileNav={() => setMobileOpen(true)}
+          />
+          <AnnouncementBanner />
+          <main className="flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8">{children}</main>
+        </div>
       </div>
     </div>
   );

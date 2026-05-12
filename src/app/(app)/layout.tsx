@@ -25,6 +25,17 @@ import { ImpersonationBanner } from "@/components/admin/impersonation-banner";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { OwnerShell } from "@/components/owner/shell";
 import { getSubscriptionState, isUsable, type SubscriptionState } from "@/lib/subscription";
+
+// Compute days-left if the resolved state is a usable trialing
+// subscription. Returns null for active / expired / non-trial states so
+// the banner stays hidden.
+function trialDaysLeftFor(state: SubscriptionState): number | null {
+  if (state.kind !== "usable") return null;
+  const sub = state.subscription;
+  if (sub.status !== "trialing" || !sub.trialEndsAt) return null;
+  const ms = sub.trialEndsAt.getTime() - Date.now();
+  return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
+}
 import type { Role } from "@/lib/permissions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -171,6 +182,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           email: userRow?.email ?? session.user.email,
         }}
         membershipCount={Number(membershipCount)}
+        trialDaysLeft={trialDaysLeftFor(state)}
       >
         {children}
       </OwnerShell>
