@@ -11,6 +11,8 @@ import {
   Save,
   Copy,
   History,
+  LayoutTemplate,
+  AlertTriangle,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -166,6 +168,7 @@ export function StructureSection({
 
   const [copyOpen, setCopyOpen] = React.useState(false);
   const [yearCopyOpen, setYearCopyOpen] = React.useState(false);
+  const [templateOpen, setTemplateOpen] = React.useState(false);
 
   const noCategoriesYet = !categoriesQuery.isLoading && categories.length === 0;
   const noClasses = !classesQuery.isLoading && (classesQuery.data ?? []).length === 0;
@@ -183,6 +186,13 @@ export function StructureSection({
         </div>
         {canManage && classId && !noCategoriesYet && (
           <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTemplateOpen(true)}
+            >
+              <LayoutTemplate className="size-4" /> Apply template
+            </Button>
             <Button
               variant="ghost"
               size="sm"
@@ -298,7 +308,173 @@ export function StructureSection({
           targetYearId={yearId}
         />
       )}
+      {classId && yearId && (
+        <ApplyTemplateDialog
+          open={templateOpen}
+          onOpenChange={setTemplateOpen}
+          branchId={branchId}
+          classId={classId}
+          academicYearId={yearId}
+        />
+      )}
     </section>
+  );
+}
+
+// Picks one of the institution's templates and applies it to this
+// (preset) branch + class + year. Mirrors the owner-side ApplyDialog
+// but with everything except the template selection fixed in advance.
+function ApplyTemplateDialog({
+  open,
+  onOpenChange,
+  branchId,
+  classId,
+  academicYearId,
+}: {
+  open: boolean;
+  onOpenChange: (next: boolean) => void;
+  branchId: string;
+  classId: string;
+  academicYearId: string;
+}) {
+  const utils = trpc.useUtils();
+  const templatesQuery = trpc.feeTemplate.list.useQuery(
+    { includeInactive: false },
+    { enabled: open },
+  );
+  const [templateId, setTemplateId] = React.useState("");
+  const detailQuery = trpc.feeTemplate.getById.useQuery(
+    { id: templateId },
+    { enabled: open && !!templateId },
+  );
+  const apply = trpc.feeTemplate.applyToClass.useMutation();
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (open) {
+      setTemplateId("");
+      setErrorMsg(null);
+    }
+  }, [open]);
+
+  const templates = templatesQuery.data ?? [];
+  const noTemplates = !templatesQuery.isLoading && templates.length === 0;
+
+  async function handleApply() {
+    if (!templateId) return;
+    setErrorMsg(null);
+    try {
+      const result = await apply.mutateAsync({
+        templateId,
+        branchId,
+        classId,
+        academicYearId,
+      });
+      toast.success(`Applied — ${result.created} fee lines created.`);
+      onOpenChange(false);
+      await utils.feeStructure.listForClass.invalidate({ classId });
+      await utils.feeStructure.listForBranch.invalidate({ branchId });
+    } catch (e) {
+      setErrorMsg(
+        e instanceof Error ? e.message : "Could not apply template.",
+      );
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Apply fee template</DialogTitle>
+          <DialogDescription>
+            Pick an institution-wide template — its fee lines will replace
+            any existing structure for this class and academic year.
+          </DialogDescription>
+        </DialogHeader>
+
+        {noTemplates ? (
+          <div className="rounded-xl border border-dashed border-border-soft bg-background-subtle/30 px-4 py-8 text-center">
+            <p className="text-sm font-medium text-foreground">
+              No templates yet.
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Templates are defined at the institution level (Owner → Fee
+              templates) and reused across branches.
+            </p>
+          </div>
+        ) : (
+          <Field label="Template">
+            <select
+              value={templateId}
+              onChange={(e) => setTemplateId(e.target.value)}
+              className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              disabled={templatesQuery.isLoading}
+            >
+              <option value="">Select a template…</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} · {t.lineCount} line{t.lineCount === 1 ? "" : "s"}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        {templateId && (
+          <div className="rounded-lg border border-border-soft bg-background-subtle p-3">
+            <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+              Preview · {detailQuery.data?.lines.length ?? 0} fee lines
+            </p>
+            {detailQuery.isLoading ? (
+              <p className="mt-2 text-sm text-muted-foreground">Loading…</p>
+            ) : (
+              <ul className="mt-2 grid gap-1.5 text-sm">
+                {detailQuery.data?.lines.map((l) => (
+                  <li
+                    key={l.id}
+                    className="flex items-center justify-between rounded bg-card px-2.5 py-1.5"
+                  >
+                    <span className="font-mono text-xs font-semibold text-primary-700">
+                      {l.feeCategoryCode}
+                    </span>
+                    <span className="tabular-nums text-foreground">
+                      Rs {Number(l.amount).toLocaleString()}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-bg/40 p-3 text-sm text-danger-fg">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <p className="text-xs">{errorMsg}</p>
+          </div>
+        )}
+
+        <DialogFooter className="-mx-4 -mb-4 px-4 py-3">
+          <Button
+            variant="ghost"
+            onClick={() => onOpenChange(false)}
+            disabled={apply.isPending}
+            type="button"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="action"
+            disabled={!templateId || apply.isPending}
+            onClick={handleApply}
+            type="button"
+          >
+            {apply.isPending && <Loader2 className="size-4 animate-spin" />}
+            Apply template
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

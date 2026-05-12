@@ -42,6 +42,20 @@ function requireOwner(role: Role | string): void {
   }
 }
 
+// Throw if the membership is branch-scoped (has a branchId) and that
+// branch doesn't match the target. Owners + HR pass through.
+function requireBranchScope(
+  membershipBranchId: string | null,
+  targetBranchId: string,
+) {
+  if (membershipBranchId && membershipBranchId !== targetBranchId) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You can only apply templates inside your own branch.",
+    });
+  }
+}
+
 async function getTemplateInTenant(
   database: typeof import("@/db").db,
   institutionId: string,
@@ -299,7 +313,8 @@ export const feeTemplateRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      requireOwner(ctx.currentMembership.role);
+      requirePermission(ctx.currentMembership.role as Role, "manage_fees");
+      requireBranchScope(ctx.currentMembership.branchId, input.branchId);
 
       const template = await getTemplateInTenant(
         ctx.db,
