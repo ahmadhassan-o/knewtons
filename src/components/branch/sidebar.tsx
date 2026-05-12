@@ -148,7 +148,7 @@ export function BranchSidebar({
       </div>
 
       <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
-        <NavSection title="Operations">
+        <NavSection title="Operations" emoji="📋">
           {visibleOps.map(({ segment, label, icon: Icon }) => {
             const href = `${base}${segment}`;
             return (
@@ -166,7 +166,7 @@ export function BranchSidebar({
         </NavSection>
 
         {visibleComms.length > 0 && (
-          <NavSection title="Outreach">
+          <NavSection title="Outreach" emoji="📢">
             {visibleComms.map(({ segment, label, icon: Icon }) => {
               const href = `${base}${segment}`;
               return (
@@ -209,14 +209,21 @@ export function BranchSidebar({
 
 function NavSection({
   title,
+  emoji,
   children,
 }: {
   title: string;
+  emoji?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400">
+      <p className="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+        {emoji && (
+          <span aria-hidden className="text-sm leading-none">
+            {emoji}
+          </span>
+        )}
         {title}
       </p>
       {children}

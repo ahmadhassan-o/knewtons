@@ -60,7 +60,10 @@ export function AdminSidebar({
         </span>
       </div>
       <nav className="flex flex-1 flex-col gap-0.5 px-3 py-4">
-        <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400">
+        <p className="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+          <span aria-hidden className="text-sm leading-none">
+            🛡️
+          </span>
           Admin
         </p>
         {NAV.map(({ href, label, icon: Icon, badge }) => {
