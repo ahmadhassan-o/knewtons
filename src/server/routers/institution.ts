@@ -154,6 +154,50 @@ export const institutionRouter = router({
       return updated;
     }),
 
+  // Single-call branding write — used by the /settings/branding owner
+  // page so the form can persist all three branding fields atomically
+  // (primary colour, accent colour, logo). Each field is optional;
+  // omitting one leaves it as-is, passing null clears it. Same gate +
+  // hex / upload-path validation as the per-field mutations above.
+  updateBranding: tenantProcedure
+    .input(
+      z.object({
+        primaryColorOverride: hexColorSchema.nullable().optional(),
+        accentColorOverride: hexColorSchema.nullable().optional(),
+        logoUrl: z.string().min(1).max(500).nullable().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_institution");
+
+      if (
+        input.logoUrl !== undefined &&
+        input.logoUrl !== null &&
+        !input.logoUrl.startsWith("/uploads/")
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Logo URL must be an uploaded asset path.",
+        });
+      }
+
+      const [updated] = await ctx.db
+        .update(institutions)
+        .set({
+          ...(input.primaryColorOverride !== undefined
+            ? { primaryColorOverride: input.primaryColorOverride }
+            : {}),
+          ...(input.accentColorOverride !== undefined
+            ? { accentColorOverride: input.accentColorOverride }
+            : {}),
+          ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(institutions.id, ctx.currentInstitution.id))
+        .returning();
+      return updated;
+    }),
+
   // Custom domain is plan-gated. Setting clears the verification timestamp
   // because the new host has to re-prove the CNAME points at us; the
   // verification sweep itself lands in V2 once we wire DNS lookups.
