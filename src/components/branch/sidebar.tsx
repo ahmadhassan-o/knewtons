@@ -80,10 +80,15 @@ const COMMS_NAV: NavItem[] = [
 
 const SECONDARY_NAV: NavItem[] = [
   {
+    // Visible to anyone who can manage_students — that's the same gate
+    // the only active sub-page (settings/classes) uses, and it covers
+    // owners + HR + branch admins + receptionists. The bare /settings
+    // page is still a coming-soon stub; this just stops the link from
+    // hiding for branch admins.
     segment: "/settings",
     label: "Branch settings",
     icon: Settings,
-    permission: "manage_branches",
+    permission: "manage_students",
   },
 ];
 
