@@ -7,9 +7,13 @@
 // against ctx.currentInstitution on every call so a request from one
 // tenant can never touch another tenant's data even if the IDs leak.
 //
-// Mutations require manage_branches (owner / platform admin in the
-// current matrix). Reads are open to any active membership — the page
-// itself is gated by manage_branches at the route level.
+// Mutations require manage_students — branch admins need to set up the
+// class structure their student roster lives inside, and they don't hold
+// manage_branches (which gates institution-wide branch CRUD).
+// For non-owner callers we additionally enforce a branch-scope check so
+// a branch admin in branch A can't mutate classes in branch B.
+// Reads are open to any active membership — the page itself is gated at
+// the route level.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -90,6 +94,21 @@ async function getActiveAcademicYearId(
     });
   }
   return row.id;
+}
+
+// Throw if the membership is branch-scoped (has a branchId) and that
+// branch doesn't match the target. Owners + HR membership rows have
+// branchId = null, so they pass through unconditionally.
+function requireBranchScope(
+  membershipBranchId: string | null,
+  targetBranchId: string,
+) {
+  if (membershipBranchId && membershipBranchId !== targetBranchId) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You can only manage classes in your own branch.",
+    });
+  }
 }
 
 async function getClassInTenant(
@@ -208,7 +227,8 @@ export const classRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+      requireBranchScope(ctx.currentMembership.branchId, input.branchId);
 
       const branch = await getBranchInTenant(
         ctx.db,
@@ -266,7 +286,7 @@ export const classRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
 
       const found = await getClassInTenant(
         ctx.db,
@@ -274,6 +294,7 @@ export const classRouter = router({
         input.id,
       );
       if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      requireBranchScope(ctx.currentMembership.branchId, found.class.branchId);
 
       const [updated] = await ctx.db
         .update(classes)
@@ -294,7 +315,7 @@ export const classRouter = router({
   deactivate: tenantProcedure
     .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
 
       const found = await getClassInTenant(
         ctx.db,
@@ -302,6 +323,7 @@ export const classRouter = router({
         input.id,
       );
       if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      requireBranchScope(ctx.currentMembership.branchId, found.class.branchId);
 
       const [updated] = await ctx.db
         .update(classes)
@@ -314,7 +336,7 @@ export const classRouter = router({
   activate: tenantProcedure
     .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
 
       const found = await getClassInTenant(
         ctx.db,
@@ -322,6 +344,7 @@ export const classRouter = router({
         input.id,
       );
       if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      requireBranchScope(ctx.currentMembership.branchId, found.class.branchId);
 
       const [updated] = await ctx.db
         .update(classes)
@@ -339,7 +362,8 @@ export const classRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+      requireBranchScope(ctx.currentMembership.branchId, input.branchId);
 
       const branch = await getBranchInTenant(
         ctx.db,

@@ -1,10 +1,12 @@
 // Class management for a branch. Server component verifies the user can
-// manage branches in this institution; the client list owns CRUD via
-// the class / section routers and wraps the dialogs.
+// manage students in this institution (branch admins hold this); the
+// client list owns CRUD via the class / section routers and wraps the
+// dialogs.
 //
 // The branch shell layout already enforced session + branch + access +
 // subscription, so we trust ctx here and only re-check the permission
-// the page itself needs (manage_branches).
+// the page itself needs (manage_students — kept in lockstep with the
+// class / section router gates).
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { eq, and, asc } from "drizzle-orm";
@@ -33,8 +35,9 @@ export default async function BranchClassesPage({
   if (!branch) redirect("/dashboard?error=branch_not_found");
 
   // Role lookup against the branch's institution. The branch layout has
-  // already vetted access; we check manage_branches before showing the
-  // CRUD-heavy UI.
+  // already vetted access; we check manage_students before showing the
+  // CRUD-heavy UI (kept in lockstep with the class / section router
+  // gates so the UI doesn't render for callers the API will reject).
   const [membership] = await db
     .select({ role: memberships.role })
     .from(memberships)
@@ -49,7 +52,7 @@ export default async function BranchClassesPage({
     .limit(1);
 
   const role = (membership?.role ?? "owner") as Role;
-  if (!hasPermission(role, "manage_branches")) {
+  if (!hasPermission(role, "manage_students")) {
     redirect(`/b/${branchId}/dashboard`);
   }
 

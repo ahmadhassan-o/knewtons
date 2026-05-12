@@ -2,9 +2,13 @@
 // initial-section creation (so a class always has ≥1 section), this
 // router owns ongoing CRUD on the sections themselves.
 //
-// All procedures are tenantProcedure. Mutations require manage_branches;
-// reads are open. Section / class lookups always join through branches
-// to verify the row belongs to ctx.currentInstitution.
+// All procedures are tenantProcedure. Mutations require manage_students
+// (same matrix as the class router — branch admins manage their own
+// branch's class structure). For non-owner callers we additionally
+// enforce a branch-scope check so a branch admin in branch A can't
+// mutate sections in branch B.
+// Section / class lookups always join through branches to verify the
+// row belongs to ctx.currentInstitution.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, eq, ne } from "drizzle-orm";
@@ -13,6 +17,21 @@ import { branches } from "@/db/schema/branches";
 import { classes, sections } from "@/db/schema/classes";
 import { memberships } from "@/db/schema/memberships";
 import { requirePermission, type Role } from "@/lib/permissions";
+
+// Throw if the membership is branch-scoped (has a branchId) and that
+// branch doesn't match the target. Owners + HR have branchId = null and
+// pass through unconditionally. Mirrors the helper in class.ts.
+function requireBranchScope(
+  membershipBranchId: string | null,
+  targetBranchId: string,
+) {
+  if (membershipBranchId && membershipBranchId !== targetBranchId) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You can only manage sections in your own branch.",
+    });
+  }
+}
 
 async function getClassInTenant(
   database: typeof import("@/db").db,
@@ -100,7 +119,7 @@ export const sectionRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
 
       const cls = await getClassInTenant(
         ctx.db,
@@ -108,6 +127,7 @@ export const sectionRouter = router({
         input.classId,
       );
       if (!cls) throw new TRPCError({ code: "NOT_FOUND" });
+      requireBranchScope(ctx.currentMembership.branchId, cls.class.branchId);
 
       // Per-class uniqueness guard mirrors the DB unique index, but
       // surfacing a friendly error beats letting Postgres return its raw
@@ -154,7 +174,7 @@ export const sectionRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
 
       const found = await getSectionInTenant(
         ctx.db,
@@ -162,6 +182,7 @@ export const sectionRouter = router({
         input.id,
       );
       if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      requireBranchScope(ctx.currentMembership.branchId, found.class.branchId);
 
       if (input.name && input.name !== found.section.name) {
         const [conflict] = await ctx.db
@@ -209,7 +230,7 @@ export const sectionRouter = router({
   deactivate: tenantProcedure
     .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
 
       const found = await getSectionInTenant(
         ctx.db,
@@ -217,6 +238,7 @@ export const sectionRouter = router({
         input.id,
       );
       if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      requireBranchScope(ctx.currentMembership.branchId, found.class.branchId);
 
       // A class needs ≥1 active section so attendance and rosters always
       // have somewhere to live. Refuse the last one.
@@ -247,7 +269,7 @@ export const sectionRouter = router({
   activate: tenantProcedure
     .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      requirePermission(ctx.currentMembership.role as Role, "manage_branches");
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
 
       const found = await getSectionInTenant(
         ctx.db,
@@ -255,6 +277,7 @@ export const sectionRouter = router({
         input.id,
       );
       if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      requireBranchScope(ctx.currentMembership.branchId, found.class.branchId);
 
       const [updated] = await ctx.db
         .update(sections)
