@@ -14,11 +14,13 @@ export function MobileNav({
   onOpenChange,
   institutionName,
   role,
+  tenantLogoUrl = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   institutionName: string;
   role: Role;
+  tenantLogoUrl?: string | null;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -41,6 +43,7 @@ export function MobileNav({
             role={role}
             variant="drawer"
             onNavigate={() => onOpenChange(false)}
+            tenantLogoUrl={tenantLogoUrl}
           />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

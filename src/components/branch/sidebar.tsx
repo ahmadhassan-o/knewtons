@@ -103,6 +103,7 @@ export function BranchSidebar({
   role,
   variant = "desktop",
   onNavigate,
+  tenantLogoUrl = null,
 }: {
   institutionName: string;
   branchName: string;
@@ -110,6 +111,7 @@ export function BranchSidebar({
   role: Role;
   variant?: "desktop" | "drawer";
   onNavigate?: () => void;
+  tenantLogoUrl?: string | null;
 }) {
   const pathname = usePathname() ?? "/";
   const base = `/b/${branchId}`;
@@ -135,7 +137,12 @@ export function BranchSidebar({
       )}
     >
       <div className="flex h-16 items-center border-b border-gray-100 px-5">
-        <Logo size="sm" href={`${base}/dashboard`} />
+        <Logo
+          size="sm"
+          href={`${base}/dashboard`}
+          imageUrl={tenantLogoUrl}
+          imageAlt={institutionName}
+        />
       </div>
 
       <div className="border-b border-gray-100 px-5 py-3">

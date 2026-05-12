@@ -134,6 +134,11 @@ export default async function BranchLayout({
           }}
           switcherBranches={await loadSwitcherBranches(institution.id)}
           isSuperUser
+          branding={{
+            primary: institution.primaryColorOverride,
+            accent: institution.accentColorOverride,
+            logoUrl: institution.logoUrl,
+          }}
         >
           {children}
         </BranchShell>
@@ -183,6 +188,11 @@ export default async function BranchLayout({
           isSuperUser={false}
           isBranchSession
           trialDaysLeft={trialDaysLeftFor(state)}
+          branding={{
+            primary: institution.primaryColorOverride,
+            accent: institution.accentColorOverride,
+            logoUrl: institution.logoUrl,
+          }}
         >
           {children}
         </BranchShell>

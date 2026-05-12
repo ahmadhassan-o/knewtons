@@ -15,20 +15,52 @@ const SIZE: Record<Size, { text: string; dot: string; gap: string }> = {
   lg: { text: "text-3xl", dot: "h-2.5 w-2.5", gap: "ml-2.5" },
 };
 
+// Heights for tenant-uploaded logos. Slightly larger than the wordmark
+// they replace so a square asset reads with the same weight.
+const TENANT_HEIGHT: Record<Size, string> = {
+  sm: "h-7",
+  md: "h-9",
+  lg: "h-12",
+};
+
 export function Logo({
   size = "md",
   mono = false,
   inverse = false,
   className,
   href,
+  imageUrl,
+  imageAlt,
 }: {
   size?: Size;
   mono?: boolean;
   inverse?: boolean;
   className?: string;
   href?: string;
+  /** If set, render this tenant-uploaded image instead of the wordmark. */
+  imageUrl?: string | null;
+  imageAlt?: string;
 }) {
   const s = SIZE[size];
+
+  if (imageUrl) {
+    const img = (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={imageUrl}
+        alt={imageAlt ?? "Institution logo"}
+        className={cn(TENANT_HEIGHT[size], "w-auto object-contain", className)}
+      />
+    );
+    if (href) {
+      return (
+        <Link href={href} className="inline-flex items-center">
+          {img}
+        </Link>
+      );
+    }
+    return img;
+  }
 
   const kColour = inverse
     ? "text-white"

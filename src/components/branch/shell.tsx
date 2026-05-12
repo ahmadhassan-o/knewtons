@@ -8,6 +8,8 @@ import { BranchHeader, type BranchSwitcherOption } from "./header";
 import { BranchMobileNav } from "./mobile-nav";
 import { AnnouncementBanner } from "@/components/announcements/announcement-banner";
 import { TrialBanner } from "@/components/app/trial-banner";
+import { BrandingTheme } from "@/components/app/branding-theme";
+import type { TenantBranding } from "@/components/owner/shell";
 import type { Role } from "@/lib/permissions";
 
 export function BranchShell({
@@ -20,6 +22,7 @@ export function BranchShell({
   isSuperUser,
   isBranchSession = false,
   trialDaysLeft = null,
+  branding,
   children,
 }: {
   institutionName: string;
@@ -31,12 +34,17 @@ export function BranchShell({
   isSuperUser: boolean;
   isBranchSession?: boolean;
   trialDaysLeft?: number | null;
+  branding?: TenantBranding;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   return (
     <div className="flex min-h-screen flex-col bg-background-admin">
+      <BrandingTheme
+        primary={branding?.primary ?? null}
+        accent={branding?.accent ?? null}
+      />
       <TrialBanner daysLeft={trialDaysLeft} />
       <div className="flex flex-1">
         <BranchSidebar
@@ -44,6 +52,7 @@ export function BranchShell({
           branchName={branchName}
           branchId={branchId}
           role={role}
+          tenantLogoUrl={branding?.logoUrl ?? null}
         />
         <BranchMobileNav
           open={mobileOpen}
@@ -52,6 +61,7 @@ export function BranchShell({
           branchName={branchName}
           branchId={branchId}
           role={role}
+          tenantLogoUrl={branding?.logoUrl ?? null}
         />
         <div className="flex min-w-0 flex-1 flex-col">
           <BranchHeader

@@ -183,6 +183,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         }}
         membershipCount={Number(membershipCount)}
         trialDaysLeft={trialDaysLeftFor(state)}
+        branding={{
+          primary: institution.primaryColorOverride,
+          accent: institution.accentColorOverride,
+          logoUrl: institution.logoUrl,
+        }}
       >
         {children}
       </OwnerShell>

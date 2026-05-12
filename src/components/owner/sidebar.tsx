@@ -101,11 +101,13 @@ export function OwnerSidebar({
       the same component but always at full width. */
   variant = "desktop",
   onNavigate,
+  tenantLogoUrl = null,
 }: {
   institutionName: string;
   role: Role;
   variant?: "desktop" | "drawer";
   onNavigate?: () => void;
+  tenantLogoUrl?: string | null;
 }) {
   const pathname = usePathname() ?? "/";
   // Stable layoutId per sidebar instance — keeps the active pill animation
@@ -132,7 +134,12 @@ export function OwnerSidebar({
       )}
     >
       <div className="flex h-16 items-center border-b border-gray-100 px-5">
-        <Logo size="sm" href="/dashboard" />
+        <Logo
+          size="sm"
+          href="/dashboard"
+          imageUrl={tenantLogoUrl}
+          imageAlt={institutionName}
+        />
       </div>
 
       <div className="border-b border-gray-100 px-5 py-3">

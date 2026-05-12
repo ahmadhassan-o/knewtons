@@ -15,6 +15,7 @@ export function BranchMobileNav({
   branchName,
   branchId,
   role,
+  tenantLogoUrl = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -22,6 +23,7 @@ export function BranchMobileNav({
   branchName: string;
   branchId: string;
   role: Role;
+  tenantLogoUrl?: string | null;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -42,6 +44,7 @@ export function BranchMobileNav({
             role={role}
             variant="drawer"
             onNavigate={() => onOpenChange(false)}
+            tenantLogoUrl={tenantLogoUrl}
           />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
