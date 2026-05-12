@@ -246,7 +246,7 @@ function NavLink({
         href={href}
         onClick={onClick}
         className={cn(
-          "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+          "group/nav relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
           active
             ? "text-primary-700"
             : "text-gray-700 hover:bg-gray-50",
@@ -270,8 +270,10 @@ function NavLink({
         )}
         <Icon
           className={cn(
-            "relative size-5 shrink-0",
-            active ? "text-primary-600" : "text-gray-400",
+            "relative size-5 shrink-0 transition-colors duration-150",
+            active
+              ? "text-primary-600"
+              : "text-gray-400 group-hover/nav:text-gray-600",
           )}
         />
         <span className="relative truncate">{label}</span>
