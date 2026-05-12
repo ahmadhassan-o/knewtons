@@ -11,7 +11,10 @@ export type QuickAction = {
   href: string;
   title: string;
   subtitle?: string;
-  icon: React.ComponentType<{ className?: string }>;
+  // Pass JSX (e.g. <UserPlus className="size-4" />). Using ReactNode keeps
+  // this serializable across the Server→Client boundary; passing a function
+  // (React.ComponentType) trips React's serialization check.
+  icon: React.ReactNode;
 };
 
 export function QuickActionsGrid({
@@ -54,7 +57,7 @@ export function QuickActionsGrid({
               className="group/qa flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-gray-50"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-50 text-primary-600 transition-colors group-hover/qa:bg-primary-100">
-                <a.icon className="size-4" />
+                {a.icon}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-gray-900">{a.title}</p>

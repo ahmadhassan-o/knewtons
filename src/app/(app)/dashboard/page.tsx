@@ -242,25 +242,25 @@ export default async function DashboardPage() {
             href: `/b/${defaultBranchId}/students/new`,
             title: "Add student",
             subtitle: "Enrol a new student",
-            icon: UserPlus,
+            icon: <UserPlus className="size-4" />,
           },
           {
             href: `/b/${defaultBranchId}/fees/generate`,
             title: "Generate vouchers",
             subtitle: "Bulk fee billing",
-            icon: Receipt,
+            icon: <Receipt className="size-4" />,
           },
           {
             href: `/b/${defaultBranchId}/fees`,
             title: "Record payment",
             subtitle: "Mark a voucher paid",
-            icon: Wallet,
+            icon: <Wallet className="size-4" />,
           },
           {
             href: `/b/${defaultBranchId}/reports`,
             title: "View reports",
             subtitle: "Collection & attendance",
-            icon: BarChart3,
+            icon: <BarChart3 className="size-4" />,
           },
         ]
       : []),
@@ -268,13 +268,13 @@ export default async function DashboardPage() {
       href: "/dashboard/announcements",
       title: "Send announcement",
       subtitle: "Notify your team",
-      icon: Megaphone,
+      icon: <Megaphone className="size-4" />,
     },
     {
       href: "/settings/branches/new",
       title: "Add branch",
       subtitle: "Open a new location",
-      icon: GitBranchPlus,
+      icon: <GitBranchPlus className="size-4" />,
     },
   ];
 

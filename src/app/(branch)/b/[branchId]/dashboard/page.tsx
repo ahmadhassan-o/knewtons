@@ -188,37 +188,37 @@ export default async function BranchDashboardPage({
       href: `/b/${branchId}/students/new`,
       title: "Add student",
       subtitle: "Enrol a new student",
-      icon: UserPlus,
+      icon: <UserPlus className="size-4" />,
     },
     {
       href: `/b/${branchId}/fees/generate`,
       title: "Generate vouchers",
       subtitle: "Bulk fee billing",
-      icon: Receipt,
+      icon: <Receipt className="size-4" />,
     },
     {
       href: `/b/${branchId}/attendance`,
       title: "Mark attendance",
       subtitle: "Class register",
-      icon: CalendarCheck,
+      icon: <CalendarCheck className="size-4" />,
     },
     {
       href: `/b/${branchId}/communications`,
       title: "Send reminders",
       subtitle: "WhatsApp / SMS",
-      icon: MessageSquare,
+      icon: <MessageSquare className="size-4" />,
     },
     {
       href: `/b/${branchId}/reports`,
       title: "View reports",
       subtitle: "Collection & attendance",
-      icon: BarChart3,
+      icon: <BarChart3 className="size-4" />,
     },
     {
       href: `/b/${branchId}/exams`,
       title: "Open exams",
       subtitle: "Marks & result cards",
-      icon: GraduationCap,
+      icon: <GraduationCap className="size-4" />,
     },
   ];
 

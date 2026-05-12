@@ -97,31 +97,31 @@ export default async function AdminDashboardPage() {
       href: "/admin/tenants/new",
       title: "Create tenant",
       subtitle: "Onboard a new institution",
-      icon: Building2,
+      icon: <Building2 className="size-4" />,
     },
     {
       href: "/admin/tenants",
       title: "All tenants",
       subtitle: "Manage existing accounts",
-      icon: Users,
+      icon: <Users className="size-4" />,
     },
     {
       href: "/admin/plans",
       title: "Edit plans",
       subtitle: "Pricing and feature limits",
-      icon: Layers,
+      icon: <Layers className="size-4" />,
     },
     {
       href: "/admin/features",
       title: "Feature flags",
       subtitle: "Roll out experiments",
-      icon: Sparkles,
+      icon: <Sparkles className="size-4" />,
     },
     {
       href: "/admin/feedback",
       title: "Triage feedback",
       subtitle: "Inbound user reports",
-      icon: MessageSquare,
+      icon: <MessageSquare className="size-4" />,
     },
   ];
 
