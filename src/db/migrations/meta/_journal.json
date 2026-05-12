@@ -141,6 +141,13 @@
       "when": 1778242511528,
       "tag": "0019_right_black_cat",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1778623506707,
+      "tag": "0020_burly_silk_fever",
+      "breakpoints": true
     }
   ]
 }

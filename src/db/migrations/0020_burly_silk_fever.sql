@@ -1,0 +1,1 @@
+ALTER TABLE "institutions" ADD COLUMN "accent_color_override" text;

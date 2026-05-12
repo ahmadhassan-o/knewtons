@@ -48,6 +48,9 @@ export const institutions = pgTable("institutions", {
   // Hex colour the tenant chose to override the default moss primary. UI
   // applies it as a CSS variable override; null means use the brand default.
   primaryColorOverride: text("primary_color_override"),
+  // Hex colour for the warm accent (CTAs / highlights). Mirrors
+  // primaryColorOverride: null = use the brand default (#FFB547).
+  accentColorOverride: text("accent_color_override"),
   branding: jsonb("branding_jsonb").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
