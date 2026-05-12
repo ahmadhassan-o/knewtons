@@ -42,6 +42,9 @@ import {
 import { BranchSpotlight } from "@/components/branch/dashboard/branch-spotlight";
 import { StatCard } from "@/components/ui/stat-card";
 import { QuickActionsGrid } from "@/components/ui/quick-actions-grid";
+import { PrimaryStatCard } from "@/components/ui/primary-stat-card";
+import { AlertCard } from "@/components/ui/alert-card";
+import { AlertTriangle, Calendar } from "lucide-react";
 
 function firstName(name: string | null | undefined): string {
   if (!name) return "there";
@@ -233,8 +236,41 @@ export default async function BranchDashboardPage({
         <TrialCountdown daysLeft={trialDaysLeft} totalDays={14} />
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 gap-6">
+          <PrimaryStatCard
+            eyebrow={`${branch.name} · today`}
+            icon={<Wallet className="size-3.5" />}
+            value="Rs 0"
+            comparison={`${totalActiveStaff} active staff · ${branchClassCount} ${branchClassCount === 1 ? "class" : "classes"} configured — collection data lands with the fees module.`}
+            series={[0, 0, 0, 0, 0, 0, 0]}
+          />
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <AlertCard
+              tone="warning"
+              icon={<AlertTriangle className="size-4" />}
+              title="Overdue fees"
+              description="Top defaulters surface here once the fees module starts recording vouchers."
+              ctaLabel="Open fees"
+              ctaHref={`/b/${branchId}/fees`}
+            />
+            <AlertCard
+              tone="info"
+              icon={<Calendar className="size-4" />}
+              title="Upcoming exams"
+              description="Exam-window reminders surface here once exams are scheduled."
+              ctaLabel="Open exams"
+              ctaHref={`/b/${branchId}/exams`}
+            />
+          </div>
+
+          <QuickActionsGrid
+            title="Quick actions"
+            subtitle="Common tasks at your fingertips."
+            actions={branchActions}
+          />
+
           <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               index={0}
@@ -269,12 +305,6 @@ export default async function BranchDashboardPage({
               series={[0, 0, 0, 0, 0, 0, 0]}
             />
           </section>
-
-          <QuickActionsGrid
-            title="Quick actions"
-            subtitle="Common tasks at your fingertips."
-            actions={branchActions}
-          />
         </div>
 
         <div className="grid gap-6">

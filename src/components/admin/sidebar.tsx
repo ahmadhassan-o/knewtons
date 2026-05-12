@@ -2,8 +2,10 @@
 // header, tinted active state (primary-50 bg + primary-700 text) with a 3px
 // brand vertical bar on the active item's left edge.
 "use client";
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   LayoutDashboard,
   Building2,
@@ -31,6 +33,7 @@ export function AdminSidebar({
   feedbackNewCount?: number;
 }) {
   const pathname = usePathname();
+  const pillId = React.useId();
   const NAV: NavItem[] = [
     { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
     { href: "/admin/tenants", label: "Tenants", icon: Building2 },
@@ -57,46 +60,63 @@ export function AdminSidebar({
         </span>
       </div>
       <nav className="flex flex-1 flex-col gap-0.5 px-3 py-4">
-        <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+        <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400">
           Admin
         </p>
         {NAV.map(({ href, label, icon: Icon, badge }) => {
           const active =
-            href === "/admin" ? pathname === "/admin" : pathname?.startsWith(href);
+            href === "/admin" ? pathname === "/admin" : pathname?.startsWith(href) ?? false;
           const showBadge = !active && typeof badge === "number" && badge > 0;
           return (
-            <Link
+            <motion.div
               key={href}
-              href={href}
-              className={cn(
-                "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                active
-                  ? "bg-primary-50 text-primary-700"
-                  : "text-gray-700 hover:bg-gray-50",
-              )}
+              whileTap={{ scale: 0.98 }}
+              whileHover={active ? undefined : { scale: 1.01 }}
+              transition={{ type: "spring", stiffness: 400, damping: 28 }}
+              className="relative"
             >
-              {active && (
-                <span
-                  aria-hidden
-                  className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-primary-500"
-                />
-              )}
-              <Icon
+              <Link
+                href={href}
                 className={cn(
-                  "size-4 shrink-0",
-                  active ? "text-primary-600" : "text-gray-400",
+                  "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+                  active
+                    ? "text-primary-700"
+                    : "text-gray-700 hover:bg-gray-50",
                 )}
-              />
-              <span className="flex-1 truncate">{label}</span>
-              {showBadge && (
-                <span
-                  className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold tabular-nums text-white"
-                  aria-label={`${badge} new`}
-                >
-                  {badge! > 99 ? "99+" : badge}
-                </span>
-              )}
-            </Link>
+              >
+                {active && (
+                  <>
+                    <motion.span
+                      layoutId={`sidebar-pill-${pillId}`}
+                      aria-hidden
+                      className="absolute inset-0 rounded-lg bg-primary-50"
+                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    />
+                    <motion.span
+                      layoutId={`sidebar-bar-${pillId}`}
+                      aria-hidden
+                      className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-primary-500"
+                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    />
+                  </>
+                )}
+                <Icon
+                  className={cn(
+                    "relative size-5 shrink-0",
+                    active ? "text-primary-600" : "text-gray-400",
+                  )}
+                />
+                <span className="relative flex-1 truncate">{label}</span>
+                {showBadge && (
+                  <span
+                    className="relative inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold tabular-nums text-white"
+                    aria-label={`${badge} new`}
+                  >
+                    {badge! > 99 ? "99+" : badge}
+                  </span>
+                )}
+              </Link>
+            </motion.div>
           );
         })}
       </nav>

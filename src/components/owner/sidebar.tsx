@@ -11,6 +11,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   Home,
   GitBranch,
@@ -107,6 +108,10 @@ export function OwnerSidebar({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname() ?? "/";
+  // Stable layoutId per sidebar instance — keeps the active pill animation
+  // scoped to this sidebar, so the drawer and desktop sidebar don't fight
+  // for the same motion node.
+  const pillId = React.useId();
 
   const visibleWorkspace = WORKSPACE_NAV.filter(
     (item) => !item.permission || hasPermission(role, item.permission),
@@ -151,6 +156,7 @@ export function OwnerSidebar({
               label={label}
               icon={Icon}
               active={isActive(pathname, href)}
+              pillId={pillId}
               onClick={onNavigate}
             />
           ))}
@@ -165,6 +171,7 @@ export function OwnerSidebar({
                 label={label}
                 icon={Icon}
                 active={isActive(pathname, href)}
+                pillId={pillId}
                 onClick={onNavigate}
               />
             ))}
@@ -179,6 +186,7 @@ export function OwnerSidebar({
               label={label}
               icon={Icon}
               active={isActive(pathname, href)}
+              pillId={pillId}
               onClick={onNavigate}
             />
           ))}
@@ -197,7 +205,7 @@ function NavSection({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-500">
+      <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400">
         {title}
       </p>
       {children}
@@ -210,38 +218,57 @@ function NavLink({
   label,
   icon: Icon,
   active,
+  pillId,
   onClick,
 }: {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   active: boolean;
+  pillId: string;
   onClick?: () => void;
 }) {
   return (
-    <Link
-      href={href}
-      onClick={onClick}
-      className={cn(
-        "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-        active
-          ? "bg-primary-50 text-primary-700"
-          : "text-gray-700 hover:bg-gray-50",
-      )}
+    <motion.div
+      whileTap={{ scale: 0.98 }}
+      whileHover={active ? undefined : { scale: 1.01 }}
+      transition={{ type: "spring", stiffness: 400, damping: 28 }}
+      className="relative"
     >
-      {active && (
-        <span
-          aria-hidden
-          className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-primary-500"
-        />
-      )}
-      <Icon
+      <Link
+        href={href}
+        onClick={onClick}
         className={cn(
-          "size-4 shrink-0",
-          active ? "text-primary-600" : "text-gray-400",
+          "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+          active
+            ? "text-primary-700"
+            : "text-gray-700 hover:bg-gray-50",
         )}
-      />
-      <span className="truncate">{label}</span>
-    </Link>
+      >
+        {active && (
+          <>
+            <motion.span
+              layoutId={`sidebar-pill-${pillId}`}
+              aria-hidden
+              className="absolute inset-0 rounded-lg bg-primary-50"
+              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            />
+            <motion.span
+              layoutId={`sidebar-bar-${pillId}`}
+              aria-hidden
+              className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-primary-500"
+              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            />
+          </>
+        )}
+        <Icon
+          className={cn(
+            "relative size-5 shrink-0",
+            active ? "text-primary-600" : "text-gray-400",
+          )}
+        />
+        <span className="relative truncate">{label}</span>
+      </Link>
+    </motion.div>
   );
 }

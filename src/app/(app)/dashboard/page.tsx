@@ -36,6 +36,8 @@ import {
 import { TrialCountdown } from "@/components/owner/dashboard/trial-countdown";
 import { InstitutionOverview } from "@/components/owner/dashboard/institution-overview";
 import { OwnerSpotlight } from "@/components/owner/dashboard/owner-spotlight";
+import { OwnerPrimaryStat } from "@/components/owner/dashboard/primary-stat";
+import { OwnerAlertPair } from "@/components/owner/dashboard/alert-pair";
 import {
   ActivityWidget,
   type ActivityItem,
@@ -291,14 +293,16 @@ export default async function DashboardPage() {
       )}
 
       {showOverview ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="grid min-w-0 gap-6">
-            <InstitutionOverview />
+            <OwnerPrimaryStat />
+            <OwnerAlertPair defaultBranchId={defaultBranchId} />
             <QuickActionsGrid
               title="Quick actions"
               subtitle="Common tasks at your fingertips."
               actions={ownerActions}
             />
+            <InstitutionOverview />
           </div>
           <div className="grid gap-6">
             <OwnerSpotlight activeBranches={totalActiveBranches} />
@@ -306,7 +310,7 @@ export default async function DashboardPage() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <QuickActionsGrid
             title="Quick actions"
             subtitle="Common tasks at your fingertips."

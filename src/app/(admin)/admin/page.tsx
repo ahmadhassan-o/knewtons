@@ -3,6 +3,7 @@
 // re-checking. Layout: greeting → stat grid → 2-col body (main + spotlight).
 import Link from "next/link";
 import { count, desc, eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import {
   Building2,
   Sparkles,
@@ -10,6 +11,7 @@ import {
   Layers,
   MessageSquare,
 } from "lucide-react";
+import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { institutions } from "@/db/schema/institutions";
 import { users } from "@/db/schema/auth";
@@ -31,6 +33,12 @@ import { StatCard } from "@/components/ui/stat-card";
 import { QuickActionsGrid } from "@/components/ui/quick-actions-grid";
 import { SpotlightPanel } from "@/components/ui/spotlight-panel";
 import { AlertCard } from "@/components/ui/alert-card";
+import { PrimaryStatCard } from "@/components/ui/primary-stat-card";
+
+function firstName(name: string | null | undefined): string {
+  if (!name) return "there";
+  return name.split(/\s+/)[0] ?? name;
+}
 
 function formatDate(d: Date) {
   return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(d);
@@ -46,6 +54,8 @@ const SERIES = {
 };
 
 export default async function AdminDashboardPage() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  const greetingName = firstName(session?.user?.name);
   const [{ totalInstitutions }] = await db
     .select({ totalInstitutions: count() })
     .from(institutions);
@@ -119,12 +129,24 @@ export default async function AdminDashboardPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900 md:text-[28px]">
-          Platform overview
+          Hi {greetingName}! <span aria-hidden>👋</span>
         </h1>
         <p className="mt-1 text-sm text-gray-500">
-          Health and signups across every Knewtons tenant.
+          Here's what's happening across every Knewtons tenant today.
         </p>
       </div>
+
+      <PrimaryStatCard
+        eyebrow="Active tenants · platform"
+        icon={<Building2 className="size-3.5" />}
+        value={Number(totalInstitutions).toLocaleString()}
+        comparison={
+          trialing > 0
+            ? `${active} active · ${trialing} trialing · ${pastDue + expired} need attention`
+            : `${active} active · ${pastDue + expired} need attention`
+        }
+        series={SERIES.tenants}
+      />
 
       {(pastDue > 0 || expired > 0) && (
         <AlertCard
@@ -182,7 +204,7 @@ export default async function AdminDashboardPage() {
 
       <PlatformHealth />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 gap-6">
           <section className="rounded-xl border border-black/[0.04] bg-white shadow-[0_1px_3px_0_rgba(0,0,0,0.04),0_1px_2px_0_rgba(0,0,0,0.02)]">
             <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
