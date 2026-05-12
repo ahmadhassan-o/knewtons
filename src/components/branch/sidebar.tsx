@@ -13,6 +13,7 @@ import {
   Receipt,
   CalendarCheck,
   GraduationCap,
+  School,
   MessageSquare,
   BarChart3,
   Settings,
@@ -48,6 +49,12 @@ const OPERATIONS_NAV: NavItem[] = [
     icon: Briefcase,
     permission: "view_students",
   },
+  {
+    segment: "/settings/classes",
+    label: "Classes",
+    icon: School,
+    permission: "manage_students",
+  },
   { segment: "/fees", label: "Fees", icon: Receipt, permission: "view_fees" },
   {
     segment: "/attendance",
@@ -82,6 +89,10 @@ const SECONDARY_NAV: NavItem[] = [
 
 function isActive(pathname: string, full: string): boolean {
   if (full.endsWith("/dashboard")) return pathname === full;
+  // Branch settings root is a deep-link entry — anything under
+  // /settings/* (e.g. /settings/classes) belongs to the matching
+  // top-level item (Classes), not to "Branch settings" itself.
+  if (full.endsWith("/settings")) return pathname === full;
   return pathname === full || pathname.startsWith(`${full}/`);
 }
 
