@@ -656,7 +656,7 @@ function Avatar({
   url: string | null;
 }) {
   if (url) {
-    // Photo URLs come from /api/upload/document — rendered as plain
+    // Photo URLs come from /api/upload/student-photo — rendered as plain
     // <img> because it's a small, owner-uploaded asset, not part of
     // the optimised marketing surface.
     return (
@@ -664,12 +664,12 @@ function Avatar({
       <img
         src={url}
         alt=""
-        className="size-8 rounded-full object-cover ring-1 ring-border-soft"
+        className="size-10 rounded-full object-cover ring-1 ring-border-soft"
       />
     );
   }
   return (
-    <div className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-100 text-[11px] font-semibold text-primary-700 ring-1 ring-border-soft">
+    <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-100 text-xs font-semibold text-primary-700 ring-1 ring-border-soft">
       {initialsOf(first, last)}
     </div>
   );

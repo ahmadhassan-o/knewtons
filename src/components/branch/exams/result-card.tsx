@@ -153,20 +153,7 @@ export function ResultCard({ data }: { data: ResultCardData }) {
           )}
         </section>
 
-        <section className="mt-4 grid grid-cols-[80px_minmax(0,1fr)] gap-4 border border-border-soft bg-background-subtle/40 p-3 text-sm print:bg-transparent">
-          {student.photoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={student.photoUrl}
-              alt=""
-              className="h-20 w-20 rounded border border-border-soft object-cover"
-            />
-          ) : (
-            <div className="grid h-20 w-20 place-items-center rounded border border-border-soft bg-background-subtle text-lg font-bold text-primary-700">
-              {student.firstName[0]}
-              {student.lastName[0]}
-            </div>
-          )}
+        <section className="mt-4 grid grid-cols-[minmax(0,1fr)_96px] gap-4 border border-border-soft bg-background-subtle/40 p-3 text-sm print:bg-transparent">
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
             <KV label="Name" value={`${student.firstName} ${student.lastName}`} />
             <KV
@@ -182,6 +169,19 @@ export function ResultCard({ data }: { data: ResultCardData }) {
             <KV label="Class" value={klass?.name ?? "—"} />
             <KV label="Section" value={section?.name ?? "—"} />
           </div>
+          {student.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={student.photoUrl}
+              alt=""
+              className="h-24 w-24 self-start rounded border border-border-soft object-cover"
+            />
+          ) : (
+            <div className="grid h-24 w-24 place-items-center self-start rounded border border-border-soft bg-background-subtle text-lg font-bold text-primary-700">
+              {student.firstName[0]}
+              {student.lastName[0]}
+            </div>
+          )}
         </section>
 
         <section className="mt-4">

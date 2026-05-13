@@ -253,13 +253,13 @@ export function StudentProfile({
 
       {/* Header */}
       <header className="grid gap-4 rounded-2xl border border-border-soft bg-card p-5 shadow-[0_1px_0_rgba(20,26,16,0.03)] sm:grid-cols-[auto_1fr_auto] sm:items-start">
-        <div className="grid size-20 place-items-center rounded-full bg-primary-100 text-xl font-semibold text-primary-700 ring-1 ring-border-soft">
+        <div className="grid size-[200px] max-w-full place-items-center overflow-hidden rounded-2xl bg-primary-100 text-4xl font-semibold text-primary-700 ring-1 ring-border-soft sm:size-[200px]">
           {s.photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={s.photoUrl}
               alt=""
-              className="size-20 rounded-full object-cover"
+              className="size-full object-cover"
             />
           ) : (
             initialsOf(s.firstName, s.lastName)
