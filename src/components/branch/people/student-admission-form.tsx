@@ -24,7 +24,6 @@ import {
   Plus,
   Trash2,
   Users,
-  ImagePlus,
   KeyRound,
   X,
 } from "lucide-react";
@@ -34,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/onboarding/field";
 import { SettingsSection } from "@/components/owner/settings/section";
+import { StudentPhotoInput } from "./student-photo-input";
 
 const ID_RE = /^\d{5}-\d{7}-\d$/;
 
@@ -120,6 +120,14 @@ export function StudentAdmissionForm({ branchId }: { branchId: string }) {
   const router = useRouter();
   const classesQuery = trpc.class.listForBranch.useQuery({ branchId });
   const create = trpc.student.create.useMutation();
+  const updatePhoto = trpc.student.updatePhoto.useMutation();
+
+  // Photo is held client-side until the student row exists; we then POST
+  // the file to /api/upload/student-photo (which needs a real studentId)
+  // and stamp the URL via student.updatePhoto. This keeps the flow
+  // atomic from the user's POV — one button to submit everything.
+  const [photoFile, setPhotoFile] = React.useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = React.useState<string | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -254,6 +262,39 @@ export function StudentAdmissionForm({ branchId }: { branchId: string }) {
           isPrimaryContact: !!g.isPrimaryContact,
         })),
       });
+      // Upload the photo (if any) now that we have a real studentId.
+      // A photo failure shouldn't roll back the admission — surface it
+      // as a non-fatal toast and let the operator retry from the
+      // profile page.
+      if (photoFile) {
+        try {
+          const fd = new FormData();
+          fd.append("file", photoFile);
+          fd.append("studentId", created.id);
+          const res = await fetch("/api/upload/student-photo", {
+            method: "POST",
+            body: fd,
+          });
+          if (!res.ok) {
+            const body = (await res.json().catch(() => null)) as
+              | { error?: string }
+              | null;
+            throw new Error(body?.error ?? `Photo upload failed (${res.status})`);
+          }
+          const { url } = (await res.json()) as { url: string };
+          await updatePhoto.mutateAsync({
+            studentId: created.id,
+            photoUrl: url,
+          });
+        } catch (photoErr) {
+          toast.error(
+            photoErr instanceof Error
+              ? `Student admitted, but photo failed: ${photoErr.message}`
+              : "Student admitted, but photo upload failed.",
+          );
+        }
+      }
+
       toast.success("Student admitted.");
       router.push(`/b/${branchId}/students/${created.id}`);
     } catch (e) {
@@ -381,15 +422,16 @@ export function StudentAdmissionForm({ branchId }: { branchId: string }) {
             <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               Photo
             </span>
-            <div className="flex items-center gap-3 rounded-lg border border-dashed border-border-soft bg-background-subtle px-4 py-3 text-sm">
-              <ImagePlus className="size-5 text-tertiary-foreground" />
-              <div>
-                <p className="font-medium text-foreground">Photo upload</p>
-                <p className="text-xs text-muted-foreground">
-                  Coming with the document upload UI in a later prompt.
-                </p>
-              </div>
-            </div>
+            <StudentPhotoInput
+              mode="select"
+              value={photoPreview}
+              firstName={form.watch("firstName") as string}
+              lastName={form.watch("lastName") as string}
+              onSelect={(file, preview) => {
+                setPhotoFile(file);
+                setPhotoPreview(preview);
+              }}
+            />
           </div>
         </div>
       </SettingsSection>

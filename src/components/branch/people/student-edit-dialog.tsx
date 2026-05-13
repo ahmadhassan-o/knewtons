@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field } from "@/components/onboarding/field";
+import { StudentPhotoInput } from "./student-photo-input";
 
 const ID_RE = /^\d{5}-\d{7}-\d$/;
 
@@ -65,6 +66,7 @@ export type StudentEditValues = {
   previousSchool: string | null;
   medicalNotes: string | null;
   emergencyContact: string | null;
+  photoUrl?: string | null;
 };
 
 export function StudentEditDialog({
@@ -136,6 +138,21 @@ export function StudentEditDialog({
           onSubmit={form.handleSubmit(onSubmit)}
           className="grid max-h-[70vh] gap-4 overflow-y-auto pr-1"
         >
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              Photo
+            </p>
+            <StudentPhotoInput
+              mode="upload"
+              studentId={studentId}
+              value={initial.photoUrl ?? null}
+              firstName={initial.firstName}
+              lastName={initial.lastName}
+              onChanged={async () => {
+                await onSaved?.();
+              }}
+            />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label="First name"

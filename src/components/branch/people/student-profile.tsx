@@ -447,6 +447,7 @@ export function StudentProfile({
               previousSchool: s.previousSchool,
               medicalNotes: s.medicalNotes,
               emergencyContact: s.emergencyContact,
+              photoUrl: s.photoUrl,
             }}
             onSaved={() => utils.student.getById.invalidate({ id: studentId })}
           />
