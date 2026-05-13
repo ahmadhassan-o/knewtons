@@ -598,6 +598,60 @@ export const studentRouter = router({
       return updated;
     }),
 
+  // Set or clear the student photo URL. The actual file write happens
+  // in /api/upload/student-photo; this procedure just persists the
+  // returned URL on the student row (or null to detach the photo).
+  updatePhoto: tenantProcedure
+    .input(
+      z.object({
+        studentId: z.string().min(1),
+        photoUrl: z.string().trim().max(500).nullable(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+
+      const found = await getStudentInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.studentId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // Branch admins are constrained to their own branch.
+      if (
+        ctx.currentMembership.branchId &&
+        ctx.currentMembership.branchId !== found.student.branchId &&
+        ctx.currentMembership.role !== "owner"
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only edit students in your own branch.",
+        });
+      }
+
+      const [updated] = await ctx.db
+        .update(students)
+        .set({
+          photoUrl: input.photoUrl,
+          updatedAt: new Date(),
+        })
+        .where(eq(students.id, input.studentId))
+        .returning();
+
+      if (updated) {
+        await logAction({
+          ctx,
+          action: input.photoUrl ? "student.photo_set" : "student.photo_removed",
+          entityType: "student",
+          entityId: updated.id,
+          entityLabel: `${updated.firstName} ${updated.lastName}`,
+          branchId: updated.branchId,
+        });
+      }
+      return updated;
+    }),
+
   transferBranch: tenantProcedure
     .input(
       z.object({
