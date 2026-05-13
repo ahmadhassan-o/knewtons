@@ -1,6 +1,14 @@
 // A physical location within an institution. Most operational tables (students,
 // fees, attendance) will key off branch_id in addition to institution_id.
-import { pgTable, text, timestamp, boolean, pgEnum } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  timestamp,
+  boolean,
+  pgEnum,
+  jsonb,
+  time,
+} from "drizzle-orm/pg-core";
 import { createId } from "@paralleldrive/cuid2";
 import { institutions } from "./institutions";
 import { users } from "./auth";
@@ -34,6 +42,28 @@ export const branches = pgTable("branches", {
   headUserId: text("head_user_id").references(() => users.id, {
     onDelete: "set null",
   }),
+  // Free-text principal / head-of-branch name. Independent of headUserId
+  // so reception can fill it in even when the principal doesn't have a
+  // login on the platform yet.
+  headName: text("head_name"),
+  // Working-week config. Sunday is always off (cannot be toggled on).
+  // Stored as a string[] of 3-letter day codes ("mon".."sat") so we can
+  // grow to Sunday-on later without a migration if rules change.
+  workingDays: jsonb("working_days")
+    .$type<string[]>()
+    .notNull()
+    .default(["mon", "tue", "wed", "thu", "fri", "sat"]),
+  // Pakistani convention — Saturdays are typically a shorter day. The
+  // boolean drives attendance + timetable display.
+  saturdayHalfDay: boolean("saturday_half_day").notNull().default(true),
+  // Default school timings — rendered on the branch dashboard and used
+  // as defaults when seeding a fresh timetable. Stored as time(without
+  // time zone); "08:00" / "14:00" / "11:00" are sensible defaults but
+  // we leave the columns nullable so existing branches don't get
+  // surprised by 8AM start times.
+  schoolStartTime: time("school_start_time"),
+  schoolEndTime: time("school_end_time"),
+  lunchTime: time("lunch_time"),
   // Branch sign-in plumbing. login_user_id points at a service user
   // (users.kind = 'branch') whose Better-Auth account row carries the
   // hashed password. Null until the owner sets credentials.

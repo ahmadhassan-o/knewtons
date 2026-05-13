@@ -567,6 +567,96 @@ export const branchRouter = router({
       return result;
     }),
 
+  // Operational settings owned by the branch admin: contact info, working
+  // days, school timings, head's free-text name. Distinct from the
+  // owner-level `update` procedure (which gates on manage_branches);
+  // this one requires `manage_students` so reception/branch admins can
+  // edit the branch they actually run.
+  updateSettings: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        address: z.string().trim().max(500).nullable().optional(),
+        phone: z.string().trim().max(40).nullable().optional(),
+        email: z.string().email().nullable().optional().or(z.literal("")),
+        headName: z.string().trim().max(120).nullable().optional(),
+        workingDays: z
+          .array(z.enum(["mon", "tue", "wed", "thu", "fri", "sat"]))
+          .min(1)
+          .optional(),
+        saturdayHalfDay: z.boolean().optional(),
+        schoolStartTime: z
+          .string()
+          .regex(/^\d{2}:\d{2}(:\d{2})?$/)
+          .nullable()
+          .optional(),
+        schoolEndTime: z
+          .string()
+          .regex(/^\d{2}:\d{2}(:\d{2})?$/)
+          .nullable()
+          .optional(),
+        lunchTime: z
+          .string()
+          .regex(/^\d{2}:\d{2}(:\d{2})?$/)
+          .nullable()
+          .optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+
+      const existing = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const emailValue =
+        input.email === undefined ? undefined : input.email === "" ? null : input.email;
+
+      const [updated] = await ctx.db
+        .update(branches)
+        .set({
+          ...(input.address !== undefined ? { address: input.address || null } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone || null } : {}),
+          ...(emailValue !== undefined ? { email: emailValue } : {}),
+          ...(input.headName !== undefined
+            ? { headName: input.headName || null }
+            : {}),
+          ...(input.workingDays !== undefined
+            ? { workingDays: input.workingDays }
+            : {}),
+          ...(input.saturdayHalfDay !== undefined
+            ? { saturdayHalfDay: input.saturdayHalfDay }
+            : {}),
+          ...(input.schoolStartTime !== undefined
+            ? { schoolStartTime: input.schoolStartTime }
+            : {}),
+          ...(input.schoolEndTime !== undefined
+            ? { schoolEndTime: input.schoolEndTime }
+            : {}),
+          ...(input.lunchTime !== undefined
+            ? { lunchTime: input.lunchTime }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(branches.id, input.branchId))
+        .returning();
+
+      if (updated) {
+        await logAction({
+          ctx,
+          action: "branch.settings_updated",
+          entityType: "branch",
+          entityId: updated.id,
+          entityLabel: updated.name,
+          branchId: updated.id,
+        });
+      }
+      return updated;
+    }),
+
   setHead: tenantProcedure
     .input(
       z.object({
