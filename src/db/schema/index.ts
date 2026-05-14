@@ -15,4 +15,5 @@ export * from "./announcements";
 export * from "./audit";
 export * from "./attendance";
 export * from "./exams";
+export * from "./class-tests";
 export * from "./communications";
