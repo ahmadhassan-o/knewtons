@@ -30,6 +30,10 @@ export const plans = pgTable("plans", {
   isActive: boolean("is_active").notNull().default(true),
   isDefaultTrial: boolean("is_default_trial").notNull().default(false),
   trialDays: integer("trial_days").notNull().default(0),
+  // Hard cap on enrolled students per branch on this plan. NULL means
+  // unlimited (the institution tier). Bulk import enforces; single-create
+  // does not — we phase enforcement in.
+  studentLimit: integer("student_limit"),
   displayOrder: integer("display_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

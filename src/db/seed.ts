@@ -16,6 +16,7 @@ type PlanSeed = {
   trialDays: number;
   isDefaultTrial: boolean;
   displayOrder: number;
+  studentLimit: number | null;
 };
 
 const PLAN_SEEDS: PlanSeed[] = [
@@ -26,6 +27,7 @@ const PLAN_SEEDS: PlanSeed[] = [
     trialDays: 14,
     isDefaultTrial: true,
     displayOrder: 0,
+    studentLimit: 200,
   },
   {
     code: "starter",
@@ -34,6 +36,7 @@ const PLAN_SEEDS: PlanSeed[] = [
     trialDays: 0,
     isDefaultTrial: false,
     displayOrder: 1,
+    studentLimit: 200,
   },
   {
     code: "pro",
@@ -42,6 +45,7 @@ const PLAN_SEEDS: PlanSeed[] = [
     trialDays: 0,
     isDefaultTrial: false,
     displayOrder: 2,
+    studentLimit: 1000,
   },
   {
     code: "enterprise",
@@ -50,6 +54,7 @@ const PLAN_SEEDS: PlanSeed[] = [
     trialDays: 0,
     isDefaultTrial: false,
     displayOrder: 3,
+    studentLimit: null,
   },
 ];
 
@@ -185,6 +190,7 @@ async function main() {
         trialDays: p.trialDays,
         isDefaultTrial: p.isDefaultTrial,
         displayOrder: p.displayOrder,
+        studentLimit: p.studentLimit,
       })
       .onConflictDoUpdate({
         target: plans.code,
@@ -194,6 +200,7 @@ async function main() {
           trialDays: p.trialDays,
           isDefaultTrial: p.isDefaultTrial,
           displayOrder: p.displayOrder,
+          studentLimit: p.studentLimit,
           updatedAt: new Date(),
         },
       });

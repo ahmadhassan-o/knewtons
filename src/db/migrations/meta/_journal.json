@@ -169,6 +169,13 @@
       "when": 1778791732278,
       "tag": "0023_academic_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1778794358919,
+      "tag": "0024_plan_student_limit",
+      "breakpoints": true
     }
   ]
 }
