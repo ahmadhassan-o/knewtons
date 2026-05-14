@@ -15,6 +15,7 @@ import { students, staff } from "@/db/schema/people";
 import { vouchers } from "@/db/schema/vouchers";
 import { users, accounts } from "@/db/schema/auth";
 import { auditLogs } from "@/db/schema/audit";
+import { academicTerms } from "@/db/schema/academic-terms";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
 
@@ -197,6 +198,41 @@ async function upsertBranchServiceUser(
   return { userId: created.id, isNew: true };
 }
 
+// The three terms Pakistani schools default to. Order matters — the
+// display_order column is what controls list ordering and term picker
+// defaults (latest term = highest display_order).
+const DEFAULT_TERM_NAMES: { name: string; displayOrder: number }[] = [
+  { name: "1st Term", displayOrder: 1 },
+  { name: "2nd Term", displayOrder: 2 },
+  { name: "Final Term", displayOrder: 3 },
+];
+
+// Seeds the three default academic terms when a branch has none. Safe
+// to call repeatedly — it bails out early if the branch already has
+// any term rows (active or soft-deleted). Used both by branch.create
+// and the manual branch.seedDefaultTerms procedure for existing
+// branches.
+async function seedDefaultTermsIfMissing(
+  database: typeof import("@/db").db,
+  branchId: string,
+): Promise<{ seeded: number }> {
+  const [{ existing }] = await database
+    .select({ existing: count() })
+    .from(academicTerms)
+    .where(eq(academicTerms.branchId, branchId));
+  if (Number(existing) > 0) return { seeded: 0 };
+  await database
+    .insert(academicTerms)
+    .values(
+      DEFAULT_TERM_NAMES.map((t) => ({
+        branchId,
+        name: t.name,
+        displayOrder: t.displayOrder,
+      })),
+    );
+  return { seeded: DEFAULT_TERM_NAMES.length };
+}
+
 async function ensureMember(
   database: typeof import("@/db").db,
   institutionId: string,
@@ -314,6 +350,11 @@ export const branchRouter = router({
           isActive: true,
         })
         .returning();
+      if (created) {
+        // Seed default academic terms so the branch is usable straight
+        // away — no empty-state hop in the settings UI.
+        await seedDefaultTermsIfMissing(ctx.db, created.id);
+      }
       if (created && input.loginEmail && input.loginPassword) {
         await upsertBranchServiceUser(
           ctx.db,
@@ -654,6 +695,70 @@ export const branchRouter = router({
           branchId: updated.id,
         });
       }
+      return updated;
+    }),
+
+  // Manual backfill for branches that pre-date the academic-terms
+// feature. No-op when the branch already has any terms — safe to call
+// repeatedly. Gated on manage_students so a branch admin can run it
+// from the settings UI.
+  seedDefaultTerms: tenantProcedure
+    .input(z.object({ branchId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+      const existing = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+      const result = await seedDefaultTermsIfMissing(ctx.db, input.branchId);
+      if (result.seeded > 0) {
+        await logAction({
+          ctx,
+          action: "branch.terms_seeded",
+          entityType: "branch",
+          entityId: existing.id,
+          entityLabel: existing.name,
+          branchId: existing.id,
+          details: { seeded: result.seeded },
+        });
+      }
+      return result;
+    }),
+
+  // Toggle + tune the per-branch test-rollup behaviour. weightPercent
+  // is clamped to 0–50 in the schema; tests carrying more than half the
+  // total is a smell, so we cap it deliberately.
+  updateTestRollupSettings: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        enabled: z.boolean().optional(),
+        weightPercent: z.number().int().min(0).max(50).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+      const existing = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+      const [updated] = await ctx.db
+        .update(branches)
+        .set({
+          ...(input.enabled !== undefined
+            ? { testsRollupEnabled: input.enabled }
+            : {}),
+          ...(input.weightPercent !== undefined
+            ? { testsWeightPercent: input.weightPercent }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(branches.id, input.branchId))
+        .returning();
       return updated;
     }),
 
