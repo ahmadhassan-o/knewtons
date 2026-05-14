@@ -29,6 +29,11 @@ export type ResultCardData = {
     address: string | null;
     phone: string | null;
   } | null;
+  testRollup?: {
+    enabled: boolean;
+    weightPercent: number;
+    termName: string | null;
+  };
   exam: {
     name: string;
     startDate: string | null;
@@ -61,6 +66,11 @@ export type ResultCardData = {
           remarks: string | null;
         }
       | null;
+    testRollup?: {
+      obtained: number;
+      total: number;
+      isManualOverride: boolean;
+    };
   }[];
   result: {
     totalMarksObtained: string;
@@ -103,7 +113,44 @@ function gradeFor(percentage: number, max: number, passing: number): string {
 }
 
 export function ResultCard({ data }: { data: ResultCardData }) {
-  const { institution, branch, exam, student, class: klass, section, guardian, subjects, result } = data;
+  const {
+    institution,
+    branch,
+    exam,
+    student,
+    class: klass,
+    section,
+    guardian,
+    subjects,
+    result,
+    testRollup,
+  } = data;
+
+  // Show the rollup columns only when the feature is enabled at the
+  // branch AND at least one subject has a non-zero test total. Legacy
+  // exams without a term default to no rollup display.
+  const showRollup = !!(
+    testRollup?.enabled &&
+    subjects.some((s) => (s.testRollup?.total ?? 0) > 0)
+  );
+  // Combined totals across all subjects, used for the totals row.
+  const combinedObtained = subjects.reduce((acc, s) => {
+    const value = s.mark?.isAbsent
+      ? 0
+      : s.mark?.marksObtained !== null && s.mark?.marksObtained !== undefined
+        ? Number(s.mark.marksObtained)
+        : 0;
+    return acc + value + (showRollup ? s.testRollup?.obtained ?? 0 : 0);
+  }, 0);
+  const combinedMax = subjects.reduce(
+    (acc, s) =>
+      acc +
+      s.examSubject.maxMarks +
+      (showRollup ? s.testRollup?.total ?? 0 : 0),
+    0,
+  );
+  const combinedPct =
+    combinedMax > 0 ? (combinedObtained / combinedMax) * 100 : 0;
 
   return (
     <article className="result-card mx-auto w-[210mm] max-w-full bg-white text-foreground print:m-0 print:w-full print:p-0">
@@ -195,11 +242,27 @@ export function ResultCard({ data }: { data: ResultCardData }) {
                   Subject
                 </th>
                 <th className="border-r border-foreground px-2 py-1.5 text-right print:border-black">
-                  Max
+                  Exam
+                  <span className="block text-[9px] font-normal opacity-70">
+                    obt / max
+                  </span>
                 </th>
-                <th className="border-r border-foreground px-2 py-1.5 text-right print:border-black">
-                  Obtained
-                </th>
+                {showRollup && (
+                  <th className="border-r border-foreground px-2 py-1.5 text-right print:border-black">
+                    Tests
+                    <span className="block text-[9px] font-normal opacity-70">
+                      obt / max
+                    </span>
+                  </th>
+                )}
+                {showRollup && (
+                  <th className="border-r border-foreground px-2 py-1.5 text-right print:border-black">
+                    Total
+                    <span className="block text-[9px] font-normal opacity-70">
+                      obt / max
+                    </span>
+                  </th>
+                )}
                 <th className="border-r border-foreground px-2 py-1.5 text-right print:border-black">
                   %
                 </th>
@@ -217,8 +280,19 @@ export function ResultCard({ data }: { data: ResultCardData }) {
                       s.mark?.marksObtained !== undefined
                     ? Number(s.mark.marksObtained)
                     : null;
+                const testObtained = showRollup ? s.testRollup?.obtained ?? 0 : 0;
+                const testTotal = showRollup ? s.testRollup?.total ?? 0 : 0;
+                const combinedSubjectObtained =
+                  (value ?? 0) + testObtained;
+                const combinedSubjectMax = max + testTotal;
                 const pct =
-                  value !== null ? Math.round((value / max) * 1000) / 10 : null;
+                  combinedSubjectMax > 0 && value !== null
+                    ? Math.round(
+                        (combinedSubjectObtained / combinedSubjectMax) * 1000,
+                      ) / 10
+                    : value !== null
+                      ? Math.round((value / max) * 1000) / 10
+                      : null;
                 const grade =
                   isAbsent
                     ? "—"
@@ -241,11 +315,26 @@ export function ResultCard({ data }: { data: ResultCardData }) {
                       {s.subject.name}
                     </td>
                     <td className="border-r border-foreground px-2 py-1 text-right tabular-nums print:border-black">
-                      {max}
+                      {isAbsent
+                        ? "ABSENT"
+                        : value !== null
+                          ? `${value} / ${max}`
+                          : `— / ${max}`}
                     </td>
-                    <td className="border-r border-foreground px-2 py-1 text-right tabular-nums print:border-black">
-                      {isAbsent ? "ABSENT" : value !== null ? value : "—"}
-                    </td>
+                    {showRollup && (
+                      <td className="border-r border-foreground px-2 py-1 text-right tabular-nums print:border-black">
+                        {testTotal > 0
+                          ? `${testObtained} / ${testTotal}`
+                          : "—"}
+                      </td>
+                    )}
+                    {showRollup && (
+                      <td className="border-r border-foreground px-2 py-1 text-right tabular-nums font-semibold print:border-black">
+                        {combinedSubjectMax > 0 && value !== null
+                          ? `${combinedSubjectObtained} / ${combinedSubjectMax}`
+                          : "—"}
+                      </td>
+                    )}
                     <td className="border-r border-foreground px-2 py-1 text-right tabular-nums print:border-black">
                       {pct !== null ? `${pct}%` : "—"}
                     </td>
@@ -264,13 +353,32 @@ export function ResultCard({ data }: { data: ResultCardData }) {
                     Total
                   </td>
                   <td className="border-r border-foreground px-2 py-1.5 text-right tabular-nums print:border-black">
+                    {Number(result.totalMarksObtained).toFixed(0)} /{" "}
                     {Number(result.totalMaxMarks).toFixed(0)}
                   </td>
+                  {showRollup && (
+                    <td className="border-r border-foreground px-2 py-1.5 text-right tabular-nums print:border-black">
+                      {subjects
+                        .reduce(
+                          (acc, s) => acc + (s.testRollup?.obtained ?? 0),
+                          0,
+                        )
+                        .toFixed(0)}{" "}
+                      /{" "}
+                      {subjects
+                        .reduce((acc, s) => acc + (s.testRollup?.total ?? 0), 0)
+                        .toFixed(0)}
+                    </td>
+                  )}
+                  {showRollup && (
+                    <td className="border-r border-foreground px-2 py-1.5 text-right tabular-nums print:border-black">
+                      {combinedObtained.toFixed(0)} / {combinedMax.toFixed(0)}
+                    </td>
+                  )}
                   <td className="border-r border-foreground px-2 py-1.5 text-right tabular-nums print:border-black">
-                    {Number(result.totalMarksObtained).toFixed(0)}
-                  </td>
-                  <td className="border-r border-foreground px-2 py-1.5 text-right tabular-nums print:border-black">
-                    {Number(result.percentage).toFixed(2)}%
+                    {showRollup
+                      ? `${combinedPct.toFixed(2)}%`
+                      : `${Number(result.percentage).toFixed(2)}%`}
                   </td>
                   <td className="px-2 py-1.5 text-right font-mono font-bold tabular-nums">
                     {result.letterGrade ?? "—"}
@@ -345,11 +453,29 @@ export function ResultCard({ data }: { data: ResultCardData }) {
           </div>
         </section>
 
-        <footer className="mt-3 text-right text-[10px] text-muted-foreground">
-          Issued on{" "}
-          {exam.resultPublishDate
-            ? format(new Date(exam.resultPublishDate), "MMM d, yyyy")
-            : format(new Date(), "MMM d, yyyy")}
+        <footer className="mt-3 flex items-end justify-between gap-3 text-[10px] text-muted-foreground">
+          <div>
+            {testRollup?.termName && (
+              <p>
+                Term:{" "}
+                <span className="font-medium text-foreground">
+                  {testRollup.termName}
+                </span>
+              </p>
+            )}
+            {showRollup && testRollup && (
+              <p>
+                Exam: {100 - testRollup.weightPercent}% · Tests:{" "}
+                {testRollup.weightPercent}%
+              </p>
+            )}
+          </div>
+          <p>
+            Issued on{" "}
+            {exam.resultPublishDate
+              ? format(new Date(exam.resultPublishDate), "MMM d, yyyy")
+              : format(new Date(), "MMM d, yyyy")}
+          </p>
         </footer>
       </div>
     </article>

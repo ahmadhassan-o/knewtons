@@ -14,8 +14,15 @@ import {
   examSubjects,
   studentMarks,
   examResults,
+  examTestRollupMarks,
   subjects,
 } from "@/db/schema/exams";
+import {
+  classTests,
+  classTestSubjects,
+  classTestResults,
+} from "@/db/schema/class-tests";
+import { academicTerms } from "@/db/schema/academic-terms";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
 
@@ -618,9 +625,90 @@ export const marksRouter = router({
         )
         .limit(1);
 
+      // Academic term name (footer label on the card) — null when the
+      // legacy exam wasn't attached to a term.
+      const [termRow] = found.exam.academicTermId
+        ? await ctx.db
+            .select({ id: academicTerms.id, name: academicTerms.name })
+            .from(academicTerms)
+            .where(eq(academicTerms.id, found.exam.academicTermId))
+            .limit(1)
+        : [];
+
+      // Per-subject rollup: prefer manual override rows; for subjects
+      // without an override fall back to summing this student's
+      // class_test_results across the same academic term.
+      const rollupOverrides = await ctx.db
+        .select()
+        .from(examTestRollupMarks)
+        .where(
+          and(
+            eq(examTestRollupMarks.examId, input.examId),
+            eq(examTestRollupMarks.studentId, input.studentId),
+          ),
+        );
+      const overrideByName = new Map(
+        rollupOverrides.map((r) => [r.subjectName, r]),
+      );
+
+      // Auto sums per subject (only when the exam has a term).
+      const testRows =
+        found.exam.academicTermId && student.currentClassId
+          ? await ctx.db
+              .select({
+                subjectId: classTestSubjects.subjectId,
+                subjectName: classTestSubjects.subjectName,
+                maxMarks: classTestSubjects.maxMarks,
+                marksObtained: classTestResults.marksObtained,
+                isAbsent: classTestResults.isAbsent,
+              })
+              .from(classTestResults)
+              .innerJoin(
+                classTestSubjects,
+                eq(
+                  classTestSubjects.id,
+                  classTestResults.classTestSubjectId,
+                ),
+              )
+              .innerJoin(
+                classTests,
+                eq(classTests.id, classTestResults.classTestId),
+              )
+              .where(
+                and(
+                  eq(
+                    classTests.academicTermId,
+                    found.exam.academicTermId,
+                  ),
+                  eq(classTests.classId, student.currentClassId),
+                  eq(classTestResults.studentId, input.studentId),
+                  isNull(classTests.deletedAt),
+                ),
+              )
+          : [];
+      const autoByName = new Map<
+        string,
+        { total: number; obtained: number }
+      >();
+      for (const r of testRows) {
+        const cur = autoByName.get(r.subjectName) ?? { total: 0, obtained: 0 };
+        cur.total += r.maxMarks;
+        if (!r.isAbsent && r.marksObtained !== null) {
+          cur.obtained += Number(r.marksObtained);
+        }
+        autoByName.set(r.subjectName, cur);
+      }
+
       return {
         institution: institution ?? null,
         branch: branchRow ?? null,
+        // Carry the branch-level rollup config so the print template
+        // can show or hide the rollup column without a separate query.
+        testRollup: {
+          enabled: found.branch.testsRollupEnabled,
+          weightPercent: found.branch.testsWeightPercent,
+          termName: termRow?.name ?? null,
+        },
         exam: found.exam,
         student,
         class: klass ?? null,
@@ -633,11 +721,26 @@ export const marksRouter = router({
               phone: primary.guardian.phonePrimary,
             }
           : null,
-        subjects: examSubjectRows.map((es) => ({
-          examSubject: es.examSubject,
-          subject: es.subject,
-          mark: markBySubject.get(es.examSubject.id) ?? null,
-        })),
+        subjects: examSubjectRows.map((es) => {
+          const override = overrideByName.get(es.subject.name);
+          const auto = autoByName.get(es.subject.name);
+          const testObtained = override
+            ? Number(override.testObtainedMarks)
+            : (auto?.obtained ?? 0);
+          const testTotal = override
+            ? Number(override.testTotalMarks)
+            : (auto?.total ?? 0);
+          return {
+            examSubject: es.examSubject,
+            subject: es.subject,
+            mark: markBySubject.get(es.examSubject.id) ?? null,
+            testRollup: {
+              obtained: testObtained,
+              total: testTotal,
+              isManualOverride: !!override?.isManualOverride,
+            },
+          };
+        }),
         result: resultRow ?? null,
       };
     }),
@@ -777,6 +880,87 @@ export const marksRouter = router({
         resultRows.map((r) => [r.studentId, r]),
       );
 
+      // Academic term (footer name) + per-student-per-subject rollup
+      // map. Override rows take precedence; we sum class_test_results
+      // for everyone else so subjects without overrides still get a
+      // value on the printed card.
+      const [termRow] = found.exam.academicTermId
+        ? await ctx.db
+            .select({ name: academicTerms.name })
+            .from(academicTerms)
+            .where(eq(academicTerms.id, found.exam.academicTermId))
+            .limit(1)
+        : [];
+
+      const rollupOverrides = await ctx.db
+        .select()
+        .from(examTestRollupMarks)
+        .where(
+          and(
+            eq(examTestRollupMarks.examId, input.examId),
+            inArray(examTestRollupMarks.studentId, input.studentIds),
+          ),
+        );
+      const overridesByStudent = new Map<
+        string,
+        Map<string, (typeof rollupOverrides)[number]>
+      >();
+      for (const o of rollupOverrides) {
+        const cur =
+          overridesByStudent.get(o.studentId) ?? new Map();
+        cur.set(o.subjectName, o);
+        overridesByStudent.set(o.studentId, cur);
+      }
+
+      const autoTestRows =
+        found.exam.academicTermId && classIds.length
+          ? await ctx.db
+              .select({
+                studentId: classTestResults.studentId,
+                subjectName: classTestSubjects.subjectName,
+                maxMarks: classTestSubjects.maxMarks,
+                marksObtained: classTestResults.marksObtained,
+                isAbsent: classTestResults.isAbsent,
+              })
+              .from(classTestResults)
+              .innerJoin(
+                classTestSubjects,
+                eq(
+                  classTestSubjects.id,
+                  classTestResults.classTestSubjectId,
+                ),
+              )
+              .innerJoin(
+                classTests,
+                eq(classTests.id, classTestResults.classTestId),
+              )
+              .where(
+                and(
+                  eq(
+                    classTests.academicTermId,
+                    found.exam.academicTermId,
+                  ),
+                  inArray(classTests.classId, classIds),
+                  inArray(classTestResults.studentId, input.studentIds),
+                  isNull(classTests.deletedAt),
+                ),
+              )
+          : [];
+      const autoByStudent = new Map<
+        string,
+        Map<string, { total: number; obtained: number }>
+      >();
+      for (const r of autoTestRows) {
+        const byName = autoByStudent.get(r.studentId) ?? new Map();
+        const cur = byName.get(r.subjectName) ?? { total: 0, obtained: 0 };
+        cur.total += r.maxMarks;
+        if (!r.isAbsent && r.marksObtained !== null) {
+          cur.obtained += Number(r.marksObtained);
+        }
+        byName.set(r.subjectName, cur);
+        autoByStudent.set(r.studentId, byName);
+      }
+
       // Primary guardian per student.
       const guardianLinks = await ctx.db
         .select({
@@ -815,9 +999,17 @@ export const marksRouter = router({
           ? examSubjectsByClass.get(student.currentClassId) ?? []
           : [];
         const studentMarkMap = marksByStudent.get(student.id) ?? new Map();
+        const studentOverrides =
+          overridesByStudent.get(student.id) ?? new Map();
+        const studentAuto = autoByStudent.get(student.id) ?? new Map();
         return {
           institution: institution ?? null,
           branch: branchRow ?? null,
+          testRollup: {
+            enabled: found.branch.testsRollupEnabled,
+            weightPercent: found.branch.testsWeightPercent,
+            termName: termRow?.name ?? null,
+          },
           exam: found.exam,
           student,
           class: klass,
@@ -830,11 +1022,26 @@ export const marksRouter = router({
                 phone: guardian.phonePrimary,
               }
             : null,
-          subjects: subjectsForClass.map((es) => ({
-            examSubject: es.examSubject,
-            subject: es.subject,
-            mark: studentMarkMap.get(es.examSubject.id) ?? null,
-          })),
+          subjects: subjectsForClass.map((es) => {
+            const override = studentOverrides.get(es.subject.name);
+            const auto = studentAuto.get(es.subject.name);
+            const testObtained = override
+              ? Number(override.testObtainedMarks)
+              : (auto?.obtained ?? 0);
+            const testTotal = override
+              ? Number(override.testTotalMarks)
+              : (auto?.total ?? 0);
+            return {
+              examSubject: es.examSubject,
+              subject: es.subject,
+              mark: studentMarkMap.get(es.examSubject.id) ?? null,
+              testRollup: {
+                obtained: testObtained,
+                total: testTotal,
+                isManualOverride: !!override?.isManualOverride,
+              },
+            };
+          }),
           result: resultsByStudent.get(student.id) ?? null,
         };
       });
