@@ -15,9 +15,15 @@ import {
   exams,
   examSubjects,
   examResults,
+  examTestRollupMarks,
   studentMarks,
   subjects,
 } from "@/db/schema/exams";
+import {
+  classTests,
+  classTestSubjects,
+  classTestResults,
+} from "@/db/schema/class-tests";
 import { requirePermission, type Role } from "@/lib/permissions";
 import {
   computeStudentResult,
@@ -819,6 +825,285 @@ export const examRouter = router({
       });
 
       return updated;
+    }),
+
+  // Compute the test rollup grid for an exam — one row per student per
+  // subject in the exam, with auto-computed totals from class_test_results
+  // within the exam's academic term, plus any existing manual overrides.
+  // The UI lays this alongside exam marks; the operator can flip cells
+  // to manual override and persist via saveTestRollup.
+  //
+  // Returns auto and override values separately so the UI can badge
+  // each cell. When the exam has no academic_term_id, every auto value
+  // is zero (no rollup possible — there's no scope to pull from).
+  computeTestRollup: tenantProcedure
+    .input(z.object({ examId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // Subjects in this exam, with class FK so we know which roster to
+      // compute against. Join subjects to pick up the catalog name.
+      const examSubjectRows = await ctx.db
+        .select({
+          examSubject: examSubjects,
+          subject: subjects,
+        })
+        .from(examSubjects)
+        .innerJoin(subjects, eq(subjects.id, examSubjects.subjectId))
+        .where(eq(examSubjects.examId, found.exam.id));
+
+      if (examSubjectRows.length === 0) {
+        return {
+          rollupEnabled: false,
+          weightPercent: 0,
+          rows: [] as Array<{
+            studentId: string;
+            classId: string;
+            subjectId: string;
+            subjectName: string;
+            autoTotalMarks: number;
+            autoObtainedMarks: number;
+            overrideId: string | null;
+            isManualOverride: boolean;
+            overrideTotalMarks: number | null;
+            overrideObtainedMarks: number | null;
+          }>,
+        };
+      }
+
+      // Roster: every enrolled student in any class this exam touches.
+      const classIds = Array.from(
+        new Set(examSubjectRows.map((r) => r.examSubject.classId)),
+      );
+      const roster = await ctx.db
+        .select({
+          id: students.id,
+          classId: students.currentClassId,
+        })
+        .from(students)
+        .where(
+          and(
+            inArray(students.currentClassId, classIds),
+            eq(students.admissionStatus, "enrolled"),
+            isNull(students.deletedAt),
+          ),
+        );
+
+      // Pull class-test results joined to the test + subject for this
+      // exam's academic term. When the exam isn't attached to a term
+      // we deliberately return empty — the UI shows zeros so the
+      // operator can still apply manual overrides.
+      const testResultRows = found.exam.academicTermId
+        ? await ctx.db
+            .select({
+              studentId: classTestResults.studentId,
+              subjectId: classTestSubjects.subjectId,
+              subjectName: classTestSubjects.subjectName,
+              maxMarks: classTestSubjects.maxMarks,
+              marksObtained: classTestResults.marksObtained,
+              isAbsent: classTestResults.isAbsent,
+              testClassId: classTests.classId,
+            })
+            .from(classTestResults)
+            .innerJoin(
+              classTestSubjects,
+              eq(classTestSubjects.id, classTestResults.classTestSubjectId),
+            )
+            .innerJoin(
+              classTests,
+              eq(classTests.id, classTestResults.classTestId),
+            )
+            .where(
+              and(
+                eq(classTests.academicTermId, found.exam.academicTermId),
+                inArray(classTests.classId, classIds),
+                isNull(classTests.deletedAt),
+              ),
+            )
+        : [];
+
+      // Index sums by (studentId, subjectId or subjectName fallback).
+      // We group tests by subjectId when present, otherwise by the
+      // free-text subjectName — keeps ad-hoc tests in their own bucket.
+      const subjectKey = (
+        subjectId: string | null,
+        subjectName: string,
+      ): string => subjectId ?? `name:${subjectName}`;
+      type Bucket = { total: number; obtained: number };
+      const sums = new Map<string, Map<string, Bucket>>();
+      for (const r of testResultRows) {
+        const key = subjectKey(r.subjectId, r.subjectName);
+        const inner = sums.get(r.studentId) ?? new Map<string, Bucket>();
+        const cur = inner.get(key) ?? { total: 0, obtained: 0 };
+        cur.total += r.maxMarks;
+        if (!r.isAbsent && r.marksObtained !== null) {
+          cur.obtained += Number(r.marksObtained);
+        }
+        inner.set(key, cur);
+        sums.set(r.studentId, inner);
+      }
+
+      // Existing override rows for this exam.
+      const overrideRows = await ctx.db
+        .select()
+        .from(examTestRollupMarks)
+        .where(eq(examTestRollupMarks.examId, found.exam.id));
+      const overrideMap = new Map<string, (typeof overrideRows)[number]>();
+      for (const o of overrideRows) {
+        overrideMap.set(
+          `${o.studentId}::${subjectKey(o.subjectId, o.subjectName)}`,
+          o,
+        );
+      }
+
+      // Emit one row per (student, subject) where the student's class
+      // matches the exam subject's class. Subjects are keyed by id when
+      // available so multi-class exams stay tidy.
+      const out: Array<{
+        studentId: string;
+        classId: string;
+        subjectId: string;
+        subjectName: string;
+        autoTotalMarks: number;
+        autoObtainedMarks: number;
+        overrideId: string | null;
+        isManualOverride: boolean;
+        overrideTotalMarks: number | null;
+        overrideObtainedMarks: number | null;
+      }> = [];
+
+      const subjectsByClass = new Map<
+        string,
+        { id: string; name: string }[]
+      >();
+      for (const r of examSubjectRows) {
+        const list = subjectsByClass.get(r.examSubject.classId) ?? [];
+        list.push({ id: r.subject.id, name: r.subject.name });
+        subjectsByClass.set(r.examSubject.classId, list);
+      }
+
+      for (const s of roster) {
+        if (!s.classId) continue;
+        const subjectsForClass = subjectsByClass.get(s.classId) ?? [];
+        for (const subj of subjectsForClass) {
+          const key = subjectKey(subj.id, subj.name);
+          const auto = sums.get(s.id)?.get(key) ?? { total: 0, obtained: 0 };
+          const override = overrideMap.get(`${s.id}::${key}`);
+          out.push({
+            studentId: s.id,
+            classId: s.classId,
+            subjectId: subj.id,
+            subjectName: subj.name,
+            autoTotalMarks: auto.total,
+            autoObtainedMarks: auto.obtained,
+            overrideId: override?.id ?? null,
+            isManualOverride: !!override?.isManualOverride,
+            overrideTotalMarks: override
+              ? Number(override.testTotalMarks)
+              : null,
+            overrideObtainedMarks: override
+              ? Number(override.testObtainedMarks)
+              : null,
+          });
+        }
+      }
+
+      return {
+        rollupEnabled: found.branch.testsRollupEnabled,
+        weightPercent: found.branch.testsWeightPercent,
+        rows: out,
+      };
+    }),
+
+  // Persist manual overrides for the test rollup grid. Each row is
+  // upserted on (exam_id, student_id, subject_name). Setting
+  // isManualOverride to false acts as a "reset to auto" — the row is
+  // hard-deleted so the next compute reflects the latest test results.
+  saveTestRollup: tenantProcedure
+    .input(
+      z.object({
+        examId: z.string().min(1),
+        rows: z
+          .array(
+            z.object({
+              studentId: z.string().min(1),
+              subjectId: z.string().min(1).nullable(),
+              subjectName: z.string().trim().min(1).max(120),
+              testTotalMarks: z.number().min(0).max(10000),
+              testObtainedMarks: z.number().min(0).max(10000),
+              isManualOverride: z.boolean(),
+            }),
+          )
+          .max(2000),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_exams");
+      const found = await getExamInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.examId,
+      );
+      if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+
+      let saved = 0;
+      let cleared = 0;
+      await ctx.db.transaction(async (tx) => {
+        for (const r of input.rows) {
+          const [existing] = await tx
+            .select()
+            .from(examTestRollupMarks)
+            .where(
+              and(
+                eq(examTestRollupMarks.examId, found.exam.id),
+                eq(examTestRollupMarks.studentId, r.studentId),
+                eq(examTestRollupMarks.subjectName, r.subjectName),
+              ),
+            )
+            .limit(1);
+
+          if (!r.isManualOverride) {
+            if (existing) {
+              await tx
+                .delete(examTestRollupMarks)
+                .where(eq(examTestRollupMarks.id, existing.id));
+              cleared++;
+            }
+            continue;
+          }
+
+          if (existing) {
+            await tx
+              .update(examTestRollupMarks)
+              .set({
+                subjectId: r.subjectId,
+                testTotalMarks: r.testTotalMarks.toFixed(2),
+                testObtainedMarks: r.testObtainedMarks.toFixed(2),
+                isManualOverride: true,
+                updatedAt: new Date(),
+              })
+              .where(eq(examTestRollupMarks.id, existing.id));
+          } else {
+            await tx.insert(examTestRollupMarks).values({
+              examId: found.exam.id,
+              studentId: r.studentId,
+              subjectId: r.subjectId,
+              subjectName: r.subjectName,
+              testTotalMarks: r.testTotalMarks.toFixed(2),
+              testObtainedMarks: r.testObtainedMarks.toFixed(2),
+              isManualOverride: true,
+            });
+          }
+          saved++;
+        }
+      });
+      return { saved, cleared };
     }),
 
   archive: tenantProcedure

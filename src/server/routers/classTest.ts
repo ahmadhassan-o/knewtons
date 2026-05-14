@@ -15,6 +15,7 @@ import {
   classTestSubjects,
   classTestResults,
 } from "@/db/schema/class-tests";
+import { academicTerms } from "@/db/schema/academic-terms";
 import { subjects } from "@/db/schema/exams";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
@@ -262,6 +263,7 @@ export const classTestRouter = router({
         branchId: z.string().min(1),
         classId: z.string().min(1),
         sectionId: z.string().min(1).nullable().optional(),
+        academicTermId: z.string().min(1).nullable().optional(),
         name: z.string().trim().min(1).max(120),
         testDate: z.coerce.date(),
         subjects: z.array(subjectInputSchema).min(1).max(20),
@@ -340,6 +342,43 @@ export const classTestRouter = router({
         }
       }
 
+      // Validate the academic term belongs to this branch if supplied;
+      // when omitted, fall back to the latest active term so test
+      // rollup gets the right scope automatically.
+      let resolvedTermId: string | null = input.academicTermId ?? null;
+      if (resolvedTermId) {
+        const [termRow] = await ctx.db
+          .select({ id: academicTerms.id })
+          .from(academicTerms)
+          .where(
+            and(
+              eq(academicTerms.id, resolvedTermId),
+              eq(academicTerms.branchId, input.branchId),
+              isNull(academicTerms.deletedAt),
+            ),
+          )
+          .limit(1);
+        if (!termRow)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Academic term doesn't belong to this branch.",
+          });
+      } else {
+        const fallback = await ctx.db
+          .select({ id: academicTerms.id })
+          .from(academicTerms)
+          .where(
+            and(
+              eq(academicTerms.branchId, input.branchId),
+              eq(academicTerms.isActive, true),
+              isNull(academicTerms.deletedAt),
+            ),
+          )
+          .orderBy(desc(academicTerms.displayOrder))
+          .limit(1);
+        if (fallback[0]) resolvedTermId = fallback[0].id;
+      }
+
       const totalMarks = input.subjects.reduce(
         (acc, s) => acc + s.maxMarks,
         0,
@@ -352,6 +391,7 @@ export const classTestRouter = router({
             branchId: input.branchId,
             classId: input.classId,
             sectionId: input.sectionId ?? null,
+            academicTermId: resolvedTermId,
             name: input.name,
             testDate: input.testDate.toISOString().slice(0, 10),
             totalMarks,
