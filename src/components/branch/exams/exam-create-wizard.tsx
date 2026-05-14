@@ -94,16 +94,29 @@ export function ExamCreateWizard({
     { branchId },
     { enabled: open },
   );
+  const termListQuery = trpc.academicTerm.list.useQuery(
+    { branchId },
+    { enabled: open },
+  );
 
   const [step, setStep] = React.useState<1 | 2 | 3 | 4>(1);
   // Step 1
   const [name, setName] = React.useState("");
   const [examType, setExamType] = React.useState<ExamType>("annual");
   const [termNumber, setTermNumber] = React.useState<number | null>(null);
+  const [academicTermId, setAcademicTermId] = React.useState<string>("");
   const [weight, setWeight] = React.useState<number | null>(null);
   const [startDate, setStartDate] = React.useState("");
   const [endDate, setEndDate] = React.useState("");
   const [resultPublishDate, setResultPublishDate] = React.useState("");
+
+  // Default to the latest active term once the list lands.
+  React.useEffect(() => {
+    if (!termListQuery.data || academicTermId) return;
+    const active = termListQuery.data.filter((t) => t.isActive);
+    const pick = active[active.length - 1] ?? termListQuery.data[termListQuery.data.length - 1];
+    if (pick) setAcademicTermId(pick.id);
+  }, [termListQuery.data, academicTermId]);
 
   // Step 2
   const [pickedClassIds, setPickedClassIds] = React.useState<string[]>([]);
@@ -127,6 +140,7 @@ export function ExamCreateWizard({
       setStartDate("");
       setEndDate("");
       setResultPublishDate("");
+      setAcademicTermId("");
       setPickedClassIds([]);
       setClassConfigs([]);
     }
@@ -210,7 +224,7 @@ export function ExamCreateWizard({
   }
 
   function canProceedFromStep1(): boolean {
-    return name.trim().length >= 1 && !!examType;
+    return name.trim().length >= 1 && !!examType && !!academicTermId;
   }
   function canProceedFromStep2(): boolean {
     return pickedClassIds.length > 0;
@@ -226,6 +240,7 @@ export function ExamCreateWizard({
     try {
       const payload = {
         branchId,
+        academicTermId: academicTermId || null,
         name: name.trim(),
         examType,
         termNumber: termNumber,
@@ -278,6 +293,33 @@ export function ExamCreateWizard({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="First Term Exam 2026"
               />
+            </Field>
+            <Field
+              label="Academic Term"
+              hint="Pulls test rollup marks from this term"
+            >
+              {termListQuery.isLoading ? (
+                <p className="text-xs text-muted-foreground">Loading terms…</p>
+              ) : !termListQuery.data ||
+                termListQuery.data.length === 0 ? (
+                <p className="rounded border border-dashed border-warning-fg/40 bg-warning-bg/30 px-2 py-1.5 text-xs text-warning-fg">
+                  No academic terms configured. Add them from Branch settings →
+                  Academic Terms.
+                </p>
+              ) : (
+                <select
+                  value={academicTermId}
+                  onChange={(e) => setAcademicTermId(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm"
+                >
+                  {termListQuery.data.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                      {!t.isActive ? " (inactive)" : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
             </Field>
             <Field label="Type">
               <div className="grid gap-2 sm:grid-cols-2">
@@ -549,6 +591,13 @@ export function ExamCreateWizard({
         {step === 4 && (
           <div className="grid gap-3 text-sm">
             <ReviewRow label="Name" value={name} />
+            <ReviewRow
+              label="Academic Term"
+              value={
+                termListQuery.data?.find((t) => t.id === academicTermId)?.name ??
+                "—"
+              }
+            />
             <ReviewRow
               label="Type"
               value={

@@ -9,6 +9,7 @@ import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { classes } from "@/db/schema/classes";
 import { academicYears } from "@/db/schema/academics";
+import { academicTerms } from "@/db/schema/academic-terms";
 import { students } from "@/db/schema/people";
 import {
   exams,
@@ -264,6 +265,7 @@ export const examRouter = router({
     .input(
       z.object({
         branchId: z.string().min(1),
+        academicTermId: z.string().min(1).nullable().optional(),
         name: z.string().trim().min(1).max(120),
         examType: examTypeSchema,
         termNumber: z.number().int().min(1).max(10).nullable().optional(),
@@ -308,6 +310,28 @@ export const examRouter = router({
         ctx.db,
         ctx.currentInstitution.id,
       );
+
+      // Validate the term belongs to this branch when supplied. Null is
+      // allowed for backwards-compat with branches that never set terms.
+      if (input.academicTermId) {
+        const [termRow] = await ctx.db
+          .select({ id: academicTerms.id })
+          .from(academicTerms)
+          .where(
+            and(
+              eq(academicTerms.id, input.academicTermId),
+              eq(academicTerms.branchId, input.branchId),
+              isNull(academicTerms.deletedAt),
+            ),
+          )
+          .limit(1);
+        if (!termRow) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Academic term doesn't belong to this branch.",
+          });
+        }
+      }
 
       // Validate every class belongs to this branch.
       const classIds = input.classes.map((c) => c.classId);
@@ -357,6 +381,7 @@ export const examRouter = router({
           .values({
             branchId: input.branchId,
             academicYearId: yearId,
+            academicTermId: input.academicTermId ?? null,
             name: input.name,
             examType: input.examType,
             termNumber: input.termNumber ?? null,
@@ -422,6 +447,7 @@ export const examRouter = router({
     .input(
       z.object({
         id: z.string().min(1),
+        academicTermId: z.string().min(1).nullable().optional(),
         name: z.string().trim().min(1).max(120).optional(),
         startDate: z.coerce.date().nullable().optional(),
         endDate: z.coerce.date().nullable().optional(),
@@ -438,9 +464,31 @@ export const examRouter = router({
         input.id,
       );
       if (!found) throw new TRPCError({ code: "NOT_FOUND" });
+      if (input.academicTermId) {
+        const [termRow] = await ctx.db
+          .select({ id: academicTerms.id })
+          .from(academicTerms)
+          .where(
+            and(
+              eq(academicTerms.id, input.academicTermId),
+              eq(academicTerms.branchId, found.exam.branchId),
+              isNull(academicTerms.deletedAt),
+            ),
+          )
+          .limit(1);
+        if (!termRow) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Academic term doesn't belong to this branch.",
+          });
+        }
+      }
       const [updated] = await ctx.db
         .update(exams)
         .set({
+          ...(input.academicTermId !== undefined
+            ? { academicTermId: input.academicTermId }
+            : {}),
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.startDate !== undefined
             ? {
