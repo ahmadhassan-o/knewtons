@@ -5,7 +5,7 @@
 // hold manage_branches in the current matrix.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, ne, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { router, tenantProcedure, platformAdminProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
@@ -15,6 +15,7 @@ import { students, staff } from "@/db/schema/people";
 import { vouchers } from "@/db/schema/vouchers";
 import { users, accounts } from "@/db/schema/auth";
 import { auditLogs } from "@/db/schema/audit";
+import { plans, subscriptions } from "@/db/schema/billing";
 import { academicTerms } from "@/db/schema/academic-terms";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
@@ -196,6 +197,73 @@ async function upsertBranchServiceUser(
     .where(eq(branches.id, branch.id));
 
   return { userId: created.id, isNew: true };
+}
+
+// Resolves the institution's current plan limit + this branch's live
+// student count in one round-trip. NULL studentLimit means unlimited.
+// Exposed to other routers via assertStudentLimit; the tRPC procedure
+// further down reuses this for UI indicators.
+async function getStudentLimitInfo(
+  database: typeof import("@/db").db,
+  institutionId: string,
+  branchId: string,
+): Promise<{
+  currentCount: number;
+  limit: number | null;
+  planName: string;
+  planCode: string | null;
+}> {
+  const [planRow] = await database
+    .select({
+      planName: plans.name,
+      planCode: plans.code,
+      studentLimit: plans.studentLimit,
+    })
+    .from(subscriptions)
+    .innerJoin(plans, eq(plans.id, subscriptions.planId))
+    .where(eq(subscriptions.institutionId, institutionId))
+    .limit(1);
+
+  const [{ live }] = await database
+    .select({ live: count() })
+    .from(students)
+    .where(
+      and(eq(students.branchId, branchId), isNull(students.deletedAt)),
+    );
+
+  return {
+    currentCount: Number(live),
+    limit: planRow?.studentLimit ?? null,
+    planName: planRow?.planName ?? "—",
+    planCode: planRow?.planCode ?? null,
+  };
+}
+
+// Refuses to proceed if currentCount + additional would exceed the
+// branch's plan limit. Caller is responsible for invoking this inside
+// a transaction *before* doing the inserts. Throws FORBIDDEN so the
+// client can render a clean "upgrade your plan" message.
+export async function assertStudentLimit(
+  database: typeof import("@/db").db,
+  institutionId: string,
+  branchId: string,
+  additional: number,
+): Promise<void> {
+  if (additional <= 0) return;
+  const info = await getStudentLimitInfo(
+    database,
+    institutionId,
+    branchId,
+  );
+  if (info.limit === null) return;
+  const projected = info.currentCount + additional;
+  if (projected > info.limit) {
+    const remaining = Math.max(0, info.limit - info.currentCount);
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `Importing ${additional} student${additional === 1 ? "" : "s"} would exceed your ${info.planName} plan limit of ${info.limit} (${info.currentCount} used, ${remaining} remaining). Upgrade to add more.`,
+    });
+  }
 }
 
 // The three terms Pakistani schools default to. Order matters — the
@@ -696,6 +764,37 @@ export const branchRouter = router({
         });
       }
       return updated;
+    }),
+
+  // Surfaces plan limit + current live student count for this branch.
+  // Used by the bulk-import page (capacity gauge) and the student list
+  // banner. View-level permission is enough — the info is non-sensitive.
+  studentLimitInfo: tenantProcedure
+    .input(z.object({ branchId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "view_students");
+      const branch = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
+      const info = await getStudentLimitInfo(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      const remaining =
+        info.limit === null ? null : Math.max(0, info.limit - info.currentCount);
+      return {
+        currentCount: info.currentCount,
+        limit: info.limit,
+        planName: info.planName,
+        planCode: info.planCode,
+        remaining,
+        isOverLimit: info.limit !== null && info.currentCount > info.limit,
+        isAtLimit: info.limit !== null && info.currentCount === info.limit,
+      };
     }),
 
   // Manual backfill for branches that pre-date the academic-terms
