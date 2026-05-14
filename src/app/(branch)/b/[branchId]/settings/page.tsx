@@ -8,6 +8,7 @@ import { hasPermission } from "@/lib/permissions";
 import { BranchInfoCard } from "@/components/branch/settings/branch-info-card";
 import { WorkingDaysCard } from "@/components/branch/settings/working-days-card";
 import { AcademicYearCard } from "@/components/branch/settings/academic-year-card";
+import { AcademicTermsCard } from "@/components/branch/settings/academic-terms-card";
 import { SchoolTimingsCard } from "@/components/branch/settings/school-timings-card";
 import { QuickLinksCard } from "@/components/branch/settings/quick-links-card";
 
@@ -35,6 +36,7 @@ export default async function BranchSettingsPage({
       <BranchInfoCard branch={branch} canEdit={canEdit} />
       <WorkingDaysCard branch={branch} canEdit={canEdit} />
       <AcademicYearCard />
+      <AcademicTermsCard branch={branch} canEdit={canEdit} />
       <SchoolTimingsCard branch={branch} canEdit={canEdit} />
       <QuickLinksCard branchId={branchId} />
     </div>
