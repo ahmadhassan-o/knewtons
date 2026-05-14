@@ -945,6 +945,8 @@ function AcademicTab({
         )}
       </InfoCard>
 
+      <TestScoresSection studentId={student.id} />
+
       <section className="rounded-xl border border-border-soft bg-card shadow-[0_1px_0_rgba(20,26,16,0.03)]">
         <header className="border-b border-border-soft px-4 py-2.5">
           <h3 className="text-sm font-semibold text-foreground">Class history</h3>
@@ -982,6 +984,196 @@ function AcademicTab({
         )}
       </section>
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Test Scores                                                                */
+/* -------------------------------------------------------------------------- */
+
+// Class-test scores. Pulls the last 6 months of test results via
+// classTest.studentMonthlyAverages, then renders two subsections:
+// (1) per-subject averages with a tiny sparkline of recent percentages,
+// (2) a flat list of the 10 most-recent test entries.
+function TestScoresSection({ studentId }: { studentId: string }) {
+  const monthFrom = React.useMemo(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - 6);
+    d.setDate(1);
+    return d;
+  }, []);
+  const monthTo = React.useMemo(() => new Date(), []);
+  const q = trpc.classTest.studentMonthlyAverages.useQuery({
+    studentId,
+    monthFrom,
+    monthTo,
+  });
+  const [expanded, setExpanded] = React.useState<string | null>(null);
+
+  if (q.isLoading) {
+    return (
+      <section className="rounded-xl border border-border-soft bg-card p-4 text-sm text-muted-foreground">
+        Loading test scores…
+      </section>
+    );
+  }
+  const rows = q.data ?? [];
+  if (rows.length === 0) {
+    return (
+      <section className="rounded-xl border border-border-soft bg-card">
+        <header className="border-b border-border-soft px-4 py-2.5">
+          <h3 className="text-sm font-semibold text-foreground">Test scores</h3>
+        </header>
+        <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+          No class-test marks recorded in the last six months.
+        </p>
+      </section>
+    );
+  }
+
+  // Flatten recent tests across all subjects, sorted by date desc.
+  const recent = rows
+    .flatMap((s) =>
+      s.marks.map((m) => ({
+        subjectName: s.subjectName,
+        ...m,
+      })),
+    )
+    .sort((a, b) => (a.testDate < b.testDate ? 1 : -1))
+    .slice(0, 10);
+
+  return (
+    <section className="rounded-xl border border-border-soft bg-card">
+      <header className="border-b border-border-soft px-4 py-2.5">
+        <h3 className="text-sm font-semibold text-foreground">Test scores</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Last six months of class tests.
+        </p>
+      </header>
+
+      <div className="grid gap-3 p-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            Monthly averages
+          </p>
+          <ul className="mt-2 grid gap-2 md:grid-cols-2">
+            {rows.map((s) => (
+              <li
+                key={s.subjectName}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border-soft bg-background-subtle px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-foreground">
+                    {s.subjectName}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {s.totalTests} test{s.totalTests === 1 ? "" : "s"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Sparkline marks={s.marks} />
+                  <span className="min-w-[3rem] text-right text-sm font-semibold tabular-nums text-foreground">
+                    {s.averagePercent !== null
+                      ? `${s.averagePercent.toFixed(0)}%`
+                      : "—"}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            Recent tests
+          </p>
+          <ul className="mt-2 divide-y divide-border-soft rounded-lg border border-border-soft">
+            {recent.map((r, idx) => {
+              const key = `${r.testDate}-${r.subjectName}-${idx}`;
+              const isOpen = expanded === key;
+              return (
+                <li key={key}>
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(isOpen ? null : key)}
+                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-background-subtle"
+                  >
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium text-foreground">
+                        {r.testName}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {r.subjectName} · {r.testDate}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm tabular-nums text-foreground">
+                      {r.isAbsent
+                        ? "Absent"
+                        : r.marksObtained !== null
+                          ? `${r.marksObtained} / ${r.maxMarks}`
+                          : "—"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Sparkline({
+  marks,
+}: {
+  marks: {
+    marksObtained: number | null;
+    maxMarks: number;
+    isAbsent: boolean;
+  }[];
+}) {
+  // Most recent on the right.
+  const points = marks
+    .slice()
+    .reverse()
+    .map((m) =>
+      m.isAbsent || m.marksObtained === null || m.maxMarks === 0
+        ? null
+        : (m.marksObtained / m.maxMarks) * 100,
+    );
+  if (points.length === 0) return null;
+  const width = 60;
+  const height = 18;
+  const valid = points.filter((p): p is number => p !== null);
+  if (valid.length === 0) {
+    return <span className="text-[10px] text-muted-foreground">—</span>;
+  }
+  const step = points.length > 1 ? width / (points.length - 1) : 0;
+  const path = points
+    .map((p, i) => {
+      const x = i * step;
+      if (p === null) return null;
+      const y = height - (p / 100) * height;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      aria-hidden
+    >
+      <polyline
+        points={path}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        className="text-primary-500"
+      />
+    </svg>
   );
 }
 
