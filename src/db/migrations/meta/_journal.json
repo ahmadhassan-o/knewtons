@@ -162,6 +162,13 @@
       "when": 1778756826595,
       "tag": "0022_many_nick_fury",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1778791732278,
+      "tag": "0023_academic_terms",
+      "breakpoints": true
     }
   ]
 }

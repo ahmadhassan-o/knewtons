@@ -8,6 +8,7 @@ import {
   pgEnum,
   jsonb,
   time,
+  integer,
 } from "drizzle-orm/pg-core";
 import { createId } from "@paralleldrive/cuid2";
 import { institutions } from "./institutions";
@@ -76,6 +77,12 @@ export const branches = pgTable("branches", {
   // Last successful branch sign-in. Updated by the sign-in route after
   // Better-Auth returns success.
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  // Test rollup — when true, class-test marks roll up into the formal
+  // exam result card alongside exam marks. The weight column is how much
+  // of the combined total tests contribute (0–50). Defaults match the
+  // common Pakistani convention: tests carry 20% of the term grade.
+  testsRollupEnabled: boolean("tests_rollup_enabled").notNull().default(true),
+  testsWeightPercent: integer("tests_weight_percent").notNull().default(20),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -28,6 +28,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { branches } from "./branches";
 import { classes, sections } from "./classes";
 import { subjects } from "./exams";
+import { academicTerms } from "./academic-terms";
 import { students } from "./people";
 import { users } from "./auth";
 
@@ -44,6 +45,12 @@ export const classTests = pgTable(
     // NULL section = the whole class (every section). The UI labels it
     // explicitly so the operator knows.
     sectionId: text("section_id").references(() => sections.id, {
+      onDelete: "set null",
+    }),
+    // Optional link to an academic term. Test rollups for exam result
+    // cards filter by this — tests with no term don't roll up. Older
+    // tests created before terms shipped have null here.
+    academicTermId: text("academic_term_id").references(() => academicTerms.id, {
       onDelete: "set null",
     }),
     name: text("name").notNull(),

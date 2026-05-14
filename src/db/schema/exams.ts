@@ -32,6 +32,7 @@ import { institutions } from "./institutions";
 import { branches } from "./branches";
 import { classes } from "./classes";
 import { academicYears, gradeBands, examModelEnum } from "./academics";
+import { academicTerms } from "./academic-terms";
 import { students } from "./people";
 import { users } from "./auth";
 
@@ -112,6 +113,11 @@ export const exams = pgTable("exams", {
   academicYearId: text("academic_year_id")
     .notNull()
     .references(() => academicYears.id, { onDelete: "restrict" }),
+  // Nullable so legacy exams created before terms shipped continue to
+  // work — they just don't pull any test rollup.
+  academicTermId: text("academic_term_id").references(() => academicTerms.id, {
+    onDelete: "set null",
+  }),
   name: text("name").notNull(),
   examType: examModelEnum("exam_type").notNull(),
   termNumber: integer("term_number"),
@@ -245,6 +251,55 @@ export const examResults = pgTable(
     ),
   ],
 );
+
+// Per-student-per-subject test rollup attached to a formal exam. Rows
+// are auto-populated from class_test_results for the exam's academic
+// term, but the operator can override any cell (is_manual_override
+// flips to true so a re-compute won't trample their edit). Subject is
+// tracked by both id (when the catalog has the subject) and free-text
+// name (matches the class_test_subjects fallback for ad-hoc subjects).
+export const examTestRollupMarks = pgTable(
+  "exam_test_rollup_marks",
+  {
+    id: text("id").primaryKey().$defaultFn(() => createId()),
+    examId: text("exam_id")
+      .notNull()
+      .references(() => exams.id, { onDelete: "cascade" }),
+    studentId: text("student_id")
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    subjectId: text("subject_id").references(() => subjects.id, {
+      onDelete: "set null",
+    }),
+    subjectName: text("subject_name").notNull(),
+    testTotalMarks: numeric("test_total_marks", { precision: 8, scale: 2 })
+      .notNull()
+      .default("0"),
+    testObtainedMarks: numeric("test_obtained_marks", {
+      precision: 8,
+      scale: 2,
+    })
+      .notNull()
+      .default("0"),
+    isManualOverride: boolean("is_manual_override").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("exam_test_rollup_exam_student_subject_uniq").on(
+      table.examId,
+      table.studentId,
+      table.subjectName,
+    ),
+  ],
+);
+
+export type ExamTestRollupMark = typeof examTestRollupMarks.$inferSelect;
+export type NewExamTestRollupMark = typeof examTestRollupMarks.$inferInsert;
 
 export type Subject = typeof subjects.$inferSelect;
 export type NewSubject = typeof subjects.$inferInsert;
