@@ -29,6 +29,7 @@ import { announcementRouter } from "./announcement";
 import { auditRouter } from "./audit";
 import { attendanceRouter } from "./attendance";
 import { subjectRouter } from "./subject";
+import { academicTermRouter } from "./academicTerm";
 import { examRouter } from "./exam";
 import { classTestRouter } from "./classTest";
 import { marksRouter } from "./marks";
@@ -67,6 +68,7 @@ export const appRouter = router({
   audit: auditRouter,
   attendance: attendanceRouter,
   subject: subjectRouter,
+  academicTerm: academicTermRouter,
   exam: examRouter,
   classTest: classTestRouter,
   marks: marksRouter,
