@@ -18,6 +18,7 @@ import {
 import { subjects } from "@/db/schema/exams";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
+import { fireClassTestNotifications } from "@/lib/class-test-trigger";
 
 const subjectInputSchema = z.object({
   subjectId: z.string().min(1).nullable().optional(),
@@ -545,10 +546,34 @@ export const classTestRouter = router({
         details: { studentCount: studentIds.length },
       });
 
-      // Parent fanout is wired in stage 3 — this stage only persists
-      // marks. The notify_parents flag on the test row is respected
-      // there, not here.
-      const notifications = { attempted: 0, sent: 0, failed: 0 };
+      // Parent fanout — runs only when the test was created with the
+      // notify_parents flag. Failures inside the helper are swallowed
+      // so a comms hiccup never undoes the save.
+      let notifications: {
+        attempted: number;
+        sent: number;
+        failed: number;
+      } = { attempted: 0, sent: 0, failed: 0 };
+      if (found.test.notifyParents) {
+        notifications = await fireClassTestNotifications({
+          db: ctx.db,
+          institutionId: ctx.currentInstitution.id,
+          branchId: found.test.branchId,
+          classTestId: input.classTestId,
+          studentIds,
+        });
+        if (notifications.attempted > 0) {
+          await logAction({
+            ctx,
+            action: "communication.bulk_sent_class_test",
+            entityType: "class_test",
+            entityId: input.classTestId,
+            entityLabel: found.test.name,
+            branchId: found.test.branchId,
+            details: notifications,
+          });
+        }
+      }
 
       return { ok: true, notifications };
     }),
