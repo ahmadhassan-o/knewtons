@@ -7,6 +7,7 @@ import { getPeopleTabCounts } from "@/lib/people-counts";
 import { hasPermission } from "@/lib/permissions";
 import { StudentsTabHeader } from "@/components/branch/people/students-tab-header";
 import { StudentList } from "@/components/branch/people/student-list";
+import { CapacityBanner } from "@/components/branch/students/capacity-banner";
 
 export default async function BranchStudentsPage({
   params,
@@ -26,6 +27,11 @@ export default async function BranchStudentsPage({
         studentsCount={counts.students}
         inquiriesCount={counts.inquiries}
       />
+      {/* Plan-limit gauge (data via branch.studentLimitInfo) plus a
+          direct link to /students/import. */}
+      <div className="mb-4">
+        <CapacityBanner branchId={branchId} />
+      </div>
       <StudentList
         branchId={branchId}
         canManage={hasPermission(role, "manage_students")}
