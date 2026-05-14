@@ -51,7 +51,7 @@ export const appRouter = router({
   admin: adminRouter,
   class: classRouter,
   section: sectionRouter,
-  student: studentRouter,
+  student: studentRouter, // hosts list / create / update / softDelete / restore / bulkImport / …
   guardian: guardianRouter,
   staff: staffRouter,
   admission: admissionRouter,

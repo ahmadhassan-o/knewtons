@@ -39,6 +39,7 @@ import {
 } from "@/lib/student-helpers";
 import { inArray } from "drizzle-orm";
 import { importStudentRowSchema } from "@/lib/import-schemas";
+import { assertStudentLimit } from "./branch";
 
 const genderEnum = z.enum(["male", "female", "other"]);
 const admissionStatusEnum = z.enum([
@@ -1516,6 +1517,251 @@ export const studentRouter = router({
       });
 
       return updated;
+    }),
+
+  // Bulk-import path used by /b/[branchId]/students/import. Validates
+  // and rolls the whole batch in one transaction — if a single row
+  // fails server-side validation, no rows are committed. The plan
+  // limit check fires first; we deliberately don't enforce it on the
+  // single-create path yet, so existing UIs continue working
+  // unchanged.
+  //
+  // Required fields per row: firstName, lastName, className. Everything
+  // else is best-effort — missing dateOfBirth gets a 1900-01-01
+  // placeholder and missing gender defaults to "other", flagged in the
+  // import UI so the operator knows to edit them later.
+  bulkImport: tenantProcedure
+    .input(
+      z.object({
+        branchId: z.string().min(1),
+        students: z
+          .array(
+            z.object({
+              firstName: z.string().trim().min(1).max(50),
+              lastName: z.string().trim().min(1).max(50),
+              className: z.string().trim().min(1).max(80),
+              sectionName: z.string().trim().min(1).max(80).nullable(),
+              rollNumber: z.number().int().min(0).nullable(),
+              dateOfBirth: z
+                .string()
+                .regex(/^\d{4}-\d{2}-\d{2}$/)
+                .nullable(),
+              gender: z.enum(["male", "female", "other"]).nullable(),
+              guardianName: z.string().trim().max(160).nullable(),
+              guardianPhone: z.string().trim().max(40).nullable(),
+              admissionDate: z
+                .string()
+                .regex(/^\d{4}-\d{2}-\d{2}$/)
+                .nullable(),
+              address: z.string().trim().max(500).nullable(),
+              cnic: z
+                .string()
+                .trim()
+                .regex(idLikeRe)
+                .nullable(),
+            }),
+          )
+          .min(1)
+          .max(1000),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_students");
+      const branch = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!branch) throw new TRPCError({ code: "NOT_FOUND" });
+
+      await assertStudentLimit(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+        input.students.length,
+      );
+
+      // Resolve class + section names to ids once. Case-insensitive
+      // match within the branch; sections are joined to validate the
+      // (class, section) pair belongs together.
+      const branchClasses = await ctx.db
+        .select({
+          id: classes.id,
+          name: classes.name,
+          academicYearId: classes.academicYearId,
+        })
+        .from(classes)
+        .where(eq(classes.branchId, input.branchId));
+
+      const classByName = new Map(
+        branchClasses.map((c) => [c.name.toLowerCase(), c]),
+      );
+
+      const branchSections = branchClasses.length
+        ? await ctx.db
+            .select({
+              id: sections.id,
+              name: sections.name,
+              classId: sections.classId,
+            })
+            .from(sections)
+            .where(
+              inArray(
+                sections.classId,
+                branchClasses.map((c) => c.id),
+              ),
+            )
+        : [];
+      const sectionsByClass = new Map<string, typeof branchSections>();
+      for (const s of branchSections) {
+        const list = sectionsByClass.get(s.classId) ?? [];
+        list.push(s);
+        sectionsByClass.set(s.classId, list);
+      }
+
+      // Server-side row validation. Any failure short-circuits and
+      // returns the error list — the client surfaces them inline.
+      const errors: { rowIndex: number; message: string }[] = [];
+      const resolved: Array<{
+        row: (typeof input.students)[number];
+        classId: string;
+        sectionId: string | null;
+        academicYearId: string;
+        rowIndex: number;
+      }> = [];
+
+      for (let i = 0; i < input.students.length; i++) {
+        const row = input.students[i]!;
+        const rowIndex = i + 2; // mirrors the CSV view (header = 1)
+        const klass = classByName.get(row.className.toLowerCase());
+        if (!klass) {
+          errors.push({
+            rowIndex,
+            message: `class_name "${row.className}" not found in this branch`,
+          });
+          continue;
+        }
+        let sectionId: string | null = null;
+        if (row.sectionName) {
+          const sec = (sectionsByClass.get(klass.id) ?? []).find(
+            (s) => s.name.toLowerCase() === row.sectionName!.toLowerCase(),
+          );
+          if (!sec) {
+            errors.push({
+              rowIndex,
+              message: `section "${row.sectionName}" not found in class "${klass.name}"`,
+            });
+            continue;
+          }
+          sectionId = sec.id;
+        }
+        resolved.push({
+          row,
+          classId: klass.id,
+          sectionId,
+          academicYearId: klass.academicYearId,
+          rowIndex,
+        });
+      }
+
+      if (errors.length > 0) {
+        return { imported: 0, errors };
+      }
+
+      // Single transaction: any insert failure rolls the whole batch
+      // back. GR numbers and roll numbers are generated per-row inside
+      // the tx so we don't burn ids on a failed batch.
+      let imported = 0;
+      await ctx.db.transaction(async (tx) => {
+        for (const r of resolved) {
+          const grNumber = await generateGRNumber(
+            tx,
+            ctx.currentInstitution.id,
+          );
+
+          // Roll number: explicit value wins; otherwise auto-assign
+          // when a section is set. Without a section we leave it null.
+          let rollNumber: number | null = r.row.rollNumber;
+          if (rollNumber === null && r.sectionId) {
+            rollNumber = await nextRollNumber(tx, r.sectionId);
+          }
+
+          const [studentRow] = await tx
+            .insert(students)
+            .values({
+              branchId: input.branchId,
+              grNumber,
+              firstName: r.row.firstName,
+              lastName: r.row.lastName,
+              // DOB is NOT NULL in the DB; we accept the import without
+              // it but stamp a sentinel the UI can detect + nag.
+              dateOfBirth: r.row.dateOfBirth ?? "1900-01-01",
+              gender: r.row.gender ?? "other",
+              bForm: r.row.cnic,
+              currentClassId: r.classId,
+              currentSectionId: r.sectionId,
+              rollNumber,
+              admissionDate: r.row.admissionDate,
+              address: r.row.address,
+            })
+            .returning();
+          if (!studentRow)
+            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+          if (r.row.guardianName && r.row.guardianPhone) {
+            const [firstWord, ...rest] = r.row.guardianName.trim().split(/\s+/);
+            const guardianFirst = firstWord ?? "Guardian";
+            const guardianLast = rest.join(" ") || "—";
+            const [guardianRow] = await tx
+              .insert(guardians)
+              .values({
+                institutionId: ctx.currentInstitution.id,
+                firstName: guardianFirst,
+                lastName: guardianLast,
+                relationship: "guardian",
+                phonePrimary: r.row.guardianPhone,
+                isPrimaryContact: true,
+              })
+              .returning();
+            if (guardianRow) {
+              await tx.insert(studentGuardians).values({
+                studentId: studentRow.id,
+                guardianId: guardianRow.id,
+                relationshipToStudent: "guardian",
+                canPickup: true,
+              });
+            }
+          }
+
+          if (r.sectionId) {
+            // student_classes.sectionId is NOT NULL — only insert the
+            // year-level enrolment row when we have a real section to
+            // point at. Matches single-create behaviour.
+            await tx.insert(studentClasses).values({
+              studentId: studentRow.id,
+              academicYearId: r.academicYearId,
+              classId: r.classId,
+              sectionId: r.sectionId,
+              rollNumber,
+              admissionStatusAtYear: "enrolled",
+            });
+          }
+
+          imported++;
+        }
+      });
+
+      await logAction({
+        ctx,
+        action: "student.bulk_imported",
+        entityType: "branch",
+        entityId: input.branchId,
+        entityLabel: branch.name,
+        branchId: input.branchId,
+        details: { count: imported },
+      });
+
+      return { imported, errors: [] as { rowIndex: number; message: string }[] };
     }),
 });
 
