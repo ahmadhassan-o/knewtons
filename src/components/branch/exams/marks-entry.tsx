@@ -15,6 +15,7 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TestRollupGrid } from "./test-rollup-grid";
 
 type ExamSubjectRow = {
   examSubject: {
@@ -427,6 +428,24 @@ export function MarksEntry({
           </div>
         )}
       </section>
+
+      {classId && subjectId && grid.data && examSubject && (
+        <TestRollupGrid
+          examId={examId}
+          classId={classId}
+          subjectId={subjectId}
+          subjectName={
+            subjectsInClass.find((s) => s.id === subjectId)?.name ?? "—"
+          }
+          students={grid.data.students.map((s) => ({
+            id: s.id,
+            firstName: s.firstName,
+            lastName: s.lastName,
+            rollNumber: s.rollNumber,
+          }))}
+          canEdit={canMark}
+        />
+      )}
     </div>
   );
 }
