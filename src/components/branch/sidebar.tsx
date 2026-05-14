@@ -18,6 +18,7 @@ import {
   BarChart3,
   Settings,
   ScrollText,
+  ClipboardCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -63,6 +64,12 @@ const OPERATIONS_NAV: NavItem[] = [
     permission: "view_attendance",
   },
   { segment: "/exams", label: "Exams", icon: GraduationCap, permission: "view_exams" },
+  {
+    segment: "/tests",
+    label: "Tests",
+    icon: ClipboardCheck,
+    permission: "manage_students",
+  },
 ];
 
 const COMMS_NAV: NavItem[] = [
