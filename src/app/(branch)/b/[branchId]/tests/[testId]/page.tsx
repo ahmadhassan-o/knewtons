@@ -1,6 +1,7 @@
 // Record marks for a class test. Full implementation lives in the
 // client component so the marks grid can hold pending edits without
-// pinging the server on every keystroke.
+// pinging the server on every keystroke. The bulk save runs through
+// classTest.recordResults.
 import { gateBranchAccess } from "@/lib/branch-gate";
 import { hasPermission } from "@/lib/permissions";
 import { ClassTestDetail } from "@/components/branch/class-tests/class-test-detail";
