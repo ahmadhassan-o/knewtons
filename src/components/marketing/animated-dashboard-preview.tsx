@@ -96,9 +96,9 @@ export function AnimatedDashboardPreview() {
 
   return (
     <motion.div
-      whileHover={animate ? { scale: 1.005 } : undefined}
-      transition={{ type: "spring", stiffness: 300, damping: 28 }}
-      className="relative w-full"
+      whileHover={animate ? { y: -4 } : undefined}
+      transition={{ type: "spring", stiffness: 260, damping: 24 }}
+      className="group/preview relative w-full"
     >
       <AnimatePresence>
         {(reduced || pingVisible) && (
@@ -124,7 +124,7 @@ export function AnimatedDashboardPreview() {
         initial={animate ? "hidden" : false}
         animate="show"
         variants={containerVariants}
-        className="rounded-2xl bg-white p-4 shadow-[0_24px_60px_-24px_rgba(30,27,75,0.28)] ring-1 ring-gray-100 sm:p-5"
+        className="rounded-2xl bg-white p-4 shadow-[0_20px_50px_-22px_rgba(30,27,75,0.25)] ring-1 ring-gray-100 transition-shadow duration-200 group-hover/preview:shadow-[0_32px_80px_-24px_rgba(30,27,75,0.35)] sm:p-5"
       >
         <motion.div
           variants={cardVariants}
@@ -164,29 +164,28 @@ export function AnimatedDashboardPreview() {
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <motion.div variants={cardVariants} className="rounded-xl bg-gray-50 p-3">
-            <div className="flex h-20 items-end gap-1.5">
+            <div className="flex items-end gap-1.5">
               {BARS.map((b, i) => (
-                <motion.div
+                <div
                   key={`${b.day}-${i}`}
-                  initial={animate ? { height: "0%" } : false}
-                  animate={{ height: `${b.pct}%` }}
-                  transition={{
-                    duration: 0.8,
-                    delay: 0.4 + i * 0.06,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className="flex-1 rounded-t-sm bg-gradient-to-t from-primary-600 to-primary-400"
-                />
-              ))}
-            </div>
-            <div className="mt-1.5 flex gap-1.5">
-              {BARS.map((b, i) => (
-                <span
-                  key={`label-${i}`}
-                  className="flex-1 text-center text-[9px] font-medium text-gray-400"
+                  className="group/bar flex flex-1 flex-col items-stretch"
                 >
-                  {b.day}
-                </span>
+                  <div className="flex h-20 items-end">
+                    <motion.div
+                      initial={animate ? { height: "0%" } : false}
+                      animate={{ height: `${b.pct}%` }}
+                      transition={{
+                        duration: 0.8,
+                        delay: 0.4 + i * 0.06,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      className="w-full rounded-t-sm bg-gradient-to-t from-primary-600 to-primary-400 transition-colors duration-200 group-hover/bar:from-primary-500 group-hover/bar:to-primary-300"
+                    />
+                  </div>
+                  <span className="mt-1.5 text-center text-[9px] font-medium text-gray-400 transition-colors duration-150 group-hover/bar:font-semibold group-hover/bar:text-primary-700">
+                    {b.day}
+                  </span>
+                </div>
               ))}
             </div>
             <p className="mt-2 text-[11px] font-medium text-gray-600">
@@ -199,11 +198,11 @@ export function AnimatedDashboardPreview() {
             <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
               Recent vouchers
             </p>
-            <ul className="mt-2 space-y-1.5">
+            <ul className="mt-2 space-y-0.5">
               {RECENT.map((r) => (
                 <li
                   key={r.name}
-                  className="flex items-center justify-between gap-2"
+                  className="-mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-1 transition-colors duration-150 hover:bg-primary-50/60"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[11px] font-medium text-gray-900">
@@ -242,7 +241,7 @@ function StatCard({
   return (
     <motion.div
       variants={cardVariants}
-      className="rounded-xl p-2.5 ring-1 ring-gray-100 sm:p-3"
+      className="rounded-xl p-2.5 ring-1 ring-gray-100 transition-all duration-150 hover:bg-primary-50/40 hover:ring-primary-100 sm:p-3"
     >
       <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-500">
         {label}
