@@ -14,15 +14,14 @@ import {
   BookOpen,
   Library,
   Check,
-  Star,
   ChevronRight,
+  Sparkles,
 } from "lucide-react";
 import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { SiteHeader } from "@/components/marketing/site-header";
-import { DashboardMockup } from "@/components/marketing/dashboard-mockup";
-import { AnimatedText } from "@/components/marketing/animated-text";
+import { AnimatedDashboardPreview } from "@/components/marketing/animated-dashboard-preview";
 import { AnimatedCounter } from "@/components/marketing/animated-counter";
 import { VoucherStack } from "@/components/marketing/voucher-stack";
 import { GradeScale } from "@/components/marketing/grade-scale";
@@ -132,86 +131,89 @@ export default function MarketingPage() {
 
 function Hero() {
   return (
-    <section className="relative flex min-h-[75vh] items-center bg-background py-12 lg:py-16">
-      <div className="mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-2 lg:gap-14 lg:px-8">
-        <div>
-          <motion.p
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700"
-          >
-            Built for Pakistani institutions
-          </motion.p>
-
-          <AnimatedText
-            text="Run your school or college, end-to-end."
-            as="h1"
-            className="mt-4 max-w-2xl text-balance text-3xl font-bold leading-[1.08] tracking-tight text-foreground md:text-5xl lg:text-6xl"
-            staggerMs={60}
-            delayMs={120}
-          />
-
-          <motion.p
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.7, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-6 max-w-md text-base leading-relaxed text-muted-foreground md:text-lg"
-          >
-            Knewtons handles admissions, fee vouchers, attendance, exams, and result cards — all
-            the operations Pakistani schools and colleges actually need, in one platform.
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.85, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-8 flex flex-wrap gap-3"
-          >
-            <Link
-              href="/sign-up"
-              className="group/cta inline-flex items-center gap-2 rounded-lg bg-action px-5 py-3 text-sm font-medium text-action-foreground transition-all hover:-translate-y-px hover:bg-action-hover"
+    <section className="relative isolate overflow-hidden bg-gradient-to-b from-primary-50 via-white to-white">
+      {/* Soft brand orb — decorative, top-right, blurred. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-32 -top-24 -z-10 size-[520px] rounded-full bg-primary-500/20 blur-3xl"
+      />
+      <div className="mx-auto flex min-h-[90vh] w-full max-w-7xl items-center px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+        <div className="grid w-full items-center gap-12 lg:grid-cols-[58fr_42fr] lg:gap-10">
+          <div>
+            <motion.span
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-inset ring-primary-100"
             >
-              Start free 14-day trial
-              <ArrowRight className="size-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/cta:translate-x-[3px]" />
-            </Link>
-            <Link href="#contact">
-              <Button size="lg" variant="outline">
+              <Sparkles className="size-3.5" />
+              Built for Pakistani schools &amp; colleges
+            </motion.span>
+
+            <motion.h1
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-5 text-balance text-4xl font-bold leading-[1.1] tracking-tight text-gray-900 sm:text-5xl lg:text-6xl"
+            >
+              Stop juggling tools. Run your school{" "}
+              <span className="bg-gradient-to-r from-primary-600 to-primary-500 bg-clip-text text-transparent">
+                in one place
+              </span>
+              .
+            </motion.h1>
+
+            <motion.p
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-6 max-w-[600px] text-lg leading-relaxed text-gray-600 lg:text-xl"
+            >
+              Generate fee vouchers in 30 seconds. Mark attendance with a QR code.
+              Send report cards to 500 parents in one click. Knewtons handles
+              admissions, fees, attendance, exams, and parent communications — in
+              one platform built for how Pakistani institutions actually work.
+            </motion.p>
+
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center"
+            >
+              <Link
+                href="/sign-up"
+                className="group/cta inline-flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:-translate-y-px hover:bg-primary-700 hover:shadow-md"
+              >
+                Start free 14-day trial
+                <ArrowRight className="size-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/cta:translate-x-[3px]" />
+              </Link>
+              <a
+                href="mailto:hello@knewtons.online"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-6 py-3 text-sm font-semibold text-gray-700 ring-1 ring-gray-200 transition-all hover:bg-gray-50 hover:text-gray-900"
+              >
                 Book a demo
-              </Button>
-            </Link>
-          </motion.div>
+              </a>
+            </motion.div>
 
-          {/* Trust row — stacked avatars + stars + caption. */}
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.5, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              className="mt-5 text-sm text-gray-500"
+            >
+              No credit card required · 14-day free trial · Setup in 10 minutes
+            </motion.p>
+          </div>
+
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.5, delay: 1.05, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-6 flex items-center gap-3"
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:pl-2"
           >
-            <div className="flex -space-x-2">
-              {["AK", "RB", "SI", "MH"].map((i, idx) => (
-                <span
-                  key={idx}
-                  className="grid size-7 place-items-center rounded-full border-2 border-background bg-primary-100 text-[10px] font-semibold text-primary-700"
-                >
-                  {i}
-                </span>
-              ))}
-            </div>
-            <div className="flex items-center gap-1 text-amber-500">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <Star key={i} className="size-3.5 fill-amber-500" />
-              ))}
-            </div>
-            <span className="text-xs text-muted-foreground">
-              Trusted by 200+ educators
-            </span>
+            <AnimatedDashboardPreview />
           </motion.div>
-        </div>
-
-        <div className="relative hidden lg:block">
-          <DashboardMockup />
         </div>
       </div>
     </section>
