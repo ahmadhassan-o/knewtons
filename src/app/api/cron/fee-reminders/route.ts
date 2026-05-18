@@ -101,6 +101,7 @@ export async function GET(req: NextRequest) {
           detailsJson: JSON.stringify({
             institutionsProcessed: summary.institutionsProcessed,
             vouchersFound: summary.vouchersFound,
+            installmentsFound: summary.installmentsFound,
             remindersSent: summary.remindersSent,
             skippedAntiSpam: summary.skippedAntiSpam,
             errorCount: summary.errors.length,
@@ -118,6 +119,7 @@ export async function GET(req: NextRequest) {
     ok: true,
     institutions: summary.institutionsProcessed,
     vouchersFound: summary.vouchersFound,
+    installmentsFound: summary.installmentsFound,
     remindersSent: summary.remindersSent,
     skippedAntiSpam: summary.skippedAntiSpam,
     errors: summary.errors,
