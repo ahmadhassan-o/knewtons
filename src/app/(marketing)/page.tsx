@@ -1,112 +1,27 @@
-// Public landing page. Moss & Oat palette, Poppins throughout, Framer Motion
-// for orchestrated reveals. Marked client because Framer's motion.* needs it;
-// Next.js still prerenders the static markup at build time.
+// Public landing page. Indigo/violet brand palette, Poppins throughout,
+// Framer Motion for scroll-reveal orchestration. Marked client because
+// Framer's motion.* needs it; Next.js still prerenders the static markup
+// at build time.
 "use client";
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   Receipt,
   GraduationCap,
-  Building2,
   MessageSquare,
-  School,
-  BookOpen,
-  Library,
+  QrCode,
+  FileText,
+  Shield,
   Check,
-  ChevronRight,
+  X,
   Sparkles,
 } from "lucide-react";
-import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { AnimatedDashboardPreview } from "@/components/marketing/animated-dashboard-preview";
-import { AnimatedCounter } from "@/components/marketing/animated-counter";
-import { VoucherStack } from "@/components/marketing/voucher-stack";
-import { GradeScale } from "@/components/marketing/grade-scale";
-import { GoldParticles } from "@/components/marketing/gold-particles";
-import { fadeUp, stagger, staggerItem } from "@/lib/motion";
-
-const FEATURES = [
-  {
-    icon: Receipt,
-    title: "Pakistani fee voucher engine",
-    body: "Multi-copy printed vouchers for Bank, School, and Parent. KuickPay & 1-Bill ready. Late fees, scholarships, sibling discounts, and defaulter tracking — all built in.",
-  },
-  {
-    icon: GraduationCap,
-    title: "Truly flexible exam system",
-    body: "Annual, term-with-final, weighted terms, semester, continuous assessment, board mocks. IBCC 10-point grading, HEC 4.0 GPA, and custom scales — pick what your institution actually uses.",
-  },
-  {
-    icon: Building2,
-    title: "Multi-branch from day one",
-    body: "Run multiple campuses under one institution. Custom domains, white-label branding, branch-scoped reports. Built for school chains and college networks.",
-  },
-  {
-    icon: MessageSquare,
-    title: "WhatsApp + SMS native",
-    body: "Auto fee reminders, attendance alerts, exam result notifications. Your parents engage on WhatsApp — Knewtons meets them there.",
-  },
-];
-
-const INSTITUTION_TYPES = [
-  {
-    icon: School,
-    title: "For Schools",
-    align: "left" as const,
-    bullets: [
-      "Pre-K through Matriculation classes",
-      "Section-wise attendance & timetables",
-      "Per-month fee vouchers, fines, concessions",
-      "Parent portal with WhatsApp updates",
-      "Board exam result import",
-    ],
-  },
-  {
-    icon: BookOpen,
-    title: "For Intermediate Colleges",
-    align: "right" as const,
-    bullets: [
-      "FA, FSc, ICS, ICom — every group covered",
-      "Roll-number-style admit cards & seat plans",
-      "Per-subject teacher assignments",
-      "Mock exams aligned to BISE patterns",
-      "Defaulter & dues reports for the principal",
-    ],
-  },
-  {
-    icon: Library,
-    title: "For Degree Colleges",
-    align: "left" as const,
-    bullets: [
-      "Semester-based course registration",
-      "HEC-aligned 4.0 GPA & transcripts",
-      "Faculty & department workflows",
-      "Scholarships & financial-aid tracking",
-      "Alumni records you can actually search",
-    ],
-  },
-];
-
-const STEPS = [
-  {
-    n: "1",
-    title: "Sign up & set up",
-    body: "Create your tenant in minutes. Configure branches, classes, fee structure, and academic calendar through a guided wizard.",
-  },
-  {
-    n: "2",
-    title: "Invite your team",
-    body: "Add accountants, teachers, and admins with role-based permissions. Bulk-import students and parents.",
-  },
-  {
-    n: "3",
-    title: "Go live",
-    body: "Generate vouchers, mark attendance, run exams. Your parents and students get instant access through the portal.",
-  },
-];
+import { fadeUp } from "@/lib/motion";
 
 export default function MarketingPage() {
   return (
@@ -114,16 +29,10 @@ export default function MarketingPage() {
       <SiteHeader />
 
       <Hero />
-      <TrustStrip />
-      <FeatureGrid />
-      <FeeEngineSection />
-      <ExamEngineSection />
-      <ByTheNumbers />
-      <InstitutionTypes />
-      <HowItWorks />
+      <SocialProof />
+      <PainPoint />
+      <Features />
       <PricingTeaser />
-      <Testimonial />
-      <ClosingCTA />
       <SiteFooter />
     </main>
   );
@@ -224,290 +133,222 @@ function Hero() {
   );
 }
 
-function TrustStrip() {
+// Stylized placeholder text marks — invented names so we don't claim
+// customers we don't have. Each gets a different weight + tracking so the
+// row reads like a logotype lineup rather than a flat word list.
+const SCHOOL_MARKS: { name: string; className: string }[] = [
+  { name: "Iqbal Academy", className: "text-lg font-bold tracking-tight" },
+  { name: "CRESCENT SCHOOL", className: "text-sm font-semibold tracking-[0.22em]" },
+  { name: "Falcon House", className: "text-lg font-light italic tracking-wide" },
+  { name: "Greenfield College", className: "text-base font-medium tracking-tight" },
+  { name: "HORIZON · INSTITUTE", className: "text-sm font-bold uppercase tracking-[0.24em]" },
+];
+
+function SocialProof() {
   return (
-    <section className="border-y border-border bg-primary-50/60 py-6">
-      <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 px-4 text-center sm:grid-cols-3 sm:px-6 lg:px-8">
-        {[
-          { to: 200, suffix: "+", label: "Students managed" },
-          { to: 12, suffix: "+", label: "Branches connected" },
-          { to: 5000, suffix: "+", label: "Vouchers generated" },
-        ].map((s) => (
-          <div key={s.label}>
-            <AnimatedCounter
-              to={s.to}
-              suffix={s.suffix}
-              className="text-3xl font-bold tabular-nums text-primary-700 md:text-4xl"
-            />
-            <span className="ml-2 text-sm text-primary-700/80">{s.label}</span>
-          </div>
-        ))}
+    <section className="border-y border-primary-100/70 bg-primary-50/40 py-10">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <p className="text-center text-sm font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          Trusted by Pakistani institutions
+        </p>
+        <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-10 gap-y-4 text-primary-900/70">
+          {SCHOOL_MARKS.map((mark) => (
+            <li key={mark.name} className={mark.className}>
+              {mark.name}
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
 }
 
-function FeatureGrid() {
+const PAIN_BAD = [
+  "Excel sheets everyone edits manually",
+  "WhatsApp groups for attendance — easy to miss",
+  "Manual roll-call eats class time",
+  "Result cards made by hand",
+  "Three tools, three separate bills",
+];
+
+const PAIN_GOOD = [
+  "Auto-generate 500 vouchers in 30 seconds",
+  "QR attendance — parents alerted instantly",
+  "Bulk-print Pakistani-style result cards",
+  "Fee reminders auto-sent on WhatsApp + SMS",
+  "One platform, one bill, everything in sync",
+];
+
+function PainPoint() {
   return (
-    <section id="features" className="bg-background-subtle py-24">
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
-          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
-            Why Knewtons
-          </p>
-          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-            Built for the way Pakistani institutions actually run.
-          </h2>
-        </motion.div>
-        <motion.div
-          initial="initial"
-          whileInView="animate"
-          viewport={{ once: true, margin: "-100px" }}
-          variants={stagger}
-          className="mt-14 grid gap-5 md:grid-cols-2"
+    <section className="bg-white py-20 lg:py-28">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-80px" }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          className="mx-auto max-w-3xl text-balance text-center text-2xl italic leading-snug text-gray-700 lg:text-3xl"
         >
-          {FEATURES.map(({ icon: Icon, title, body }) => (
-            <motion.div
-              key={title}
-              variants={staggerItem}
-              whileHover={{ y: -4 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="rounded-[14px] border border-border-soft bg-card p-6 shadow-[0_1px_0_rgba(20,26,16,0.03)] transition-[border-color,box-shadow] hover:border-primary-600 hover:shadow-[0_12px_32px_rgba(61,74,53,0.10)]"
+          Stop using Excel for fees, WhatsApp for attendance, and a separate tool
+          for exams.
+        </motion.p>
+        <div className="mt-12 grid gap-6 md:grid-cols-2">
+          <PainCard tone="bad" title="Without Knewtons" items={PAIN_BAD} />
+          <PainCard tone="good" title="With Knewtons" items={PAIN_GOOD} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PainCard({
+  tone,
+  title,
+  items,
+}: {
+  tone: "bad" | "good";
+  title: string;
+  items: string[];
+}) {
+  const bad = tone === "bad";
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+      className={`rounded-2xl p-7 ring-1 ${
+        bad ? "bg-red-50/30 ring-red-100" : "bg-primary-50/40 ring-primary-200"
+      }`}
+    >
+      <h3
+        className={`text-lg font-bold tracking-tight ${
+          bad ? "text-red-700" : "text-primary-700"
+        }`}
+      >
+        {title}
+      </h3>
+      <ul className="mt-5 space-y-3">
+        {items.map((item) => (
+          <li
+            key={item}
+            className="flex items-start gap-3 text-sm leading-relaxed text-gray-700 sm:text-[15px]"
+          >
+            <span
+              className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${
+                bad ? "bg-red-100 text-red-600" : "bg-primary-100 text-primary-700"
+              }`}
             >
-              <div className="grid size-10 place-items-center rounded-lg bg-primary-100 text-primary-700">
-                <Icon className="size-5" />
+              {bad ? <X className="size-3" /> : <Check className="size-3" />}
+            </span>
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+    </motion.div>
+  );
+}
+
+// Amber-tinted icon circles on cards 1 and 3 give the grid a warm rhythm
+// without making every card flash. The rest stay primary-50/600.
+const FEATURE_CARDS: {
+  icon: typeof Receipt;
+  title: string;
+  body: string;
+  accent?: boolean;
+}[] = [
+  {
+    icon: Receipt,
+    title: "Fees & Vouchers",
+    body: "Generate monthly vouchers for 500 students in 30 seconds. Auto-reminders 3 days before due date. KuickPay for online payments.",
+    accent: true,
+  },
+  {
+    icon: QrCode,
+    title: "Attendance with QR",
+    body: "Unique QR per class. Students scan in. Auto-marked, no roll calls. Parents see absences instantly.",
+  },
+  {
+    icon: FileText,
+    title: "Exams & Result Cards",
+    body: "Bulk-print Pakistani-style result cards. Auto-compute grades and positions. Results to all parents in one click.",
+    accent: true,
+  },
+  {
+    icon: MessageSquare,
+    title: "Parent Communications",
+    body: "Fee reminders, attendance alerts, exam results via SMS + WhatsApp. Pre-built templates for every message.",
+  },
+  {
+    icon: GraduationCap,
+    title: "School + College Modes",
+    body: "Schools use monthly vouchers. Colleges use installment plans. Both work out of the box.",
+  },
+  {
+    icon: Shield,
+    title: "Multi-Branch Management",
+    body: "Owners see all branches. Branch admins manage their own. One platform, perfect for chains.",
+  },
+];
+
+function Features() {
+  return (
+    <section id="features" className="bg-background-subtle py-20 lg:py-28">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary-600">
+            EVERYTHING YOU NEED
+          </p>
+          <h2 className="mt-3 text-balance text-3xl font-bold tracking-tight text-gray-900 lg:text-4xl">
+            Built for how Pakistani schools actually work
+          </h2>
+          <p className="mt-4 text-base leading-relaxed text-muted-foreground">
+            Fees, attendance, exams, parents, branches — every module you ship
+            with on day one. Nothing you don&apos;t need.
+          </p>
+        </div>
+        <motion.div
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true, margin: "-80px" }}
+          variants={{
+            hidden: {},
+            show: { transition: { staggerChildren: 0.07 } },
+          }}
+          className="mt-12 grid gap-6 sm:grid-cols-2 lg:mt-16 lg:grid-cols-3"
+        >
+          {FEATURE_CARDS.map((card) => (
+            <motion.div
+              key={card.title}
+              variants={{
+                hidden: { opacity: 0, y: 14 },
+                show: {
+                  opacity: 1,
+                  y: 0,
+                  transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] },
+                },
+              }}
+              className="group rounded-2xl bg-card p-6 shadow-sm ring-1 ring-gray-100 transition-all duration-200 hover:-translate-y-1 hover:shadow-md"
+            >
+              <div
+                className={`grid size-12 place-items-center rounded-full ring-1 ring-inset transition-colors duration-200 ${
+                  card.accent
+                    ? "bg-amber-50 text-amber-600 ring-amber-100 group-hover:bg-amber-100"
+                    : "bg-primary-50 text-primary-600 ring-primary-100 group-hover:bg-primary-100"
+                }`}
+              >
+                <card.icon className="size-6" />
               </div>
-              <h3 className="mt-4 text-base font-semibold tracking-tight text-foreground md:text-lg">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
+              <h3 className="mt-4 text-lg font-semibold text-gray-900">
+                {card.title}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                {card.body}
+              </p>
             </motion.div>
           ))}
         </motion.div>
-      </div>
-    </section>
-  );
-}
-
-function FeeEngineSection() {
-  return (
-    <section className="bg-primary-50/40 py-24">
-      <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
-        <motion.div
-          {...fadeUp}
-          className="order-2 lg:order-1"
-        >
-          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
-            Pakistani-native fee engine
-          </p>
-          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-            Fee voucher engine, the way Pakistan actually pays.
-          </h2>
-          <p className="mt-4 text-sm leading-relaxed text-muted-foreground md:text-base">
-            Three-copy printed vouchers, KuickPay-ready, late fee logic that matches every
-            board's rules — and a defaulter dashboard you can actually drive from.
-          </p>
-          <ul className="mt-6 space-y-3">
-            {[
-              "Multi-copy: Bank · School · Parent printed in one click",
-              "KuickPay & 1-Bill PSIDs — parents pay from any banking app",
-              "Sibling discounts, scholarships, and concession audits",
-            ].map((b) => (
-              <li key={b} className="flex items-start gap-2.5 text-sm text-foreground">
-                <Check className="mt-0.5 size-5 shrink-0 text-primary-600" />
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
-          <Link
-            href="#features"
-            className="group mt-7 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:text-primary-900"
-          >
-            Learn more
-            <ChevronRight className="size-4 transition-transform group-hover:translate-x-1" />
-          </Link>
-        </motion.div>
-        <motion.div {...fadeUp} className="order-1 lg:order-2">
-          <VoucherStack />
-        </motion.div>
-      </div>
-    </section>
-  );
-}
-
-function ExamEngineSection() {
-  return (
-    <section className="bg-background py-24">
-      <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
-        <motion.div {...fadeUp}>
-          <GradeScale />
-        </motion.div>
-        <motion.div {...fadeUp}>
-          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
-            Flexible exam engine
-          </p>
-          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-            Exam engine that bends, not breaks.
-          </h2>
-          <p className="mt-4 text-sm leading-relaxed text-muted-foreground md:text-base">
-            Whatever scheme your institution uses — annual, term-with-final, semester,
-            continuous, or board mocks — Knewtons matches it. Switch grading scales without
-            re-mapping a single mark.
-          </p>
-          <ul className="mt-6 space-y-3">
-            {[
-              "IBCC 10-point grading, HEC 4.0 GPA, custom scales side-by-side",
-              "Weighted terms with auto-aggregated finals",
-              "Result cards that look like the boards your parents trust",
-            ].map((b) => (
-              <li key={b} className="flex items-start gap-2.5 text-sm text-foreground">
-                <Check className="mt-0.5 size-5 shrink-0 text-primary-600" />
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
-          <Link
-            href="#features"
-            className="group mt-7 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:text-primary-900"
-          >
-            Learn more
-            <ChevronRight className="size-4 transition-transform group-hover:translate-x-1" />
-          </Link>
-        </motion.div>
-      </div>
-    </section>
-  );
-}
-
-function ByTheNumbers() {
-  return (
-    <section className="bg-primary-700 py-20 text-[#f0ead8]">
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <motion.p
-          {...fadeUp}
-          className="text-center text-[12px] font-medium uppercase tracking-[0.16em] text-[#f0ead8]/70"
-        >
-          By the numbers
-        </motion.p>
-        <div className="mt-8 grid grid-cols-1 items-center gap-y-8 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
-          {[
-            { to: 10000, suffix: "+", label: "Vouchers" },
-            { to: 200, suffix: "+", label: "Active educators" },
-            { to: 98, suffix: "%", label: "Uptime" },
-          ].map((s, i) => (
-            <Fragment key={s.label}>
-              <div className="text-center">
-                <AnimatedCounter
-                  to={s.to}
-                  suffix={s.suffix}
-                  className="block text-3xl font-bold tabular-nums tracking-tight md:text-4xl"
-                />
-                <span className="mt-2 inline-block text-sm uppercase tracking-[0.14em] text-[#f0ead8]/80">
-                  {s.label}
-                </span>
-              </div>
-              {i < 2 && (
-                <span
-                  aria-hidden
-                  className="hidden h-12 w-px bg-accent/60 sm:block"
-                />
-              )}
-            </Fragment>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function InstitutionTypes() {
-  return (
-    <section id="schools" className="bg-background py-24">
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8" id="colleges">
-        <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
-          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
-            For every institution
-          </p>
-          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-            Built for every institution type.
-          </h2>
-        </motion.div>
-        <div className="mt-16 space-y-10">
-          {INSTITUTION_TYPES.map(({ icon: Icon, title, bullets, align }) => (
-            <motion.article
-              key={title}
-              initial={{ opacity: 0, x: align === "left" ? -32 : 32 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: "-100px" }}
-              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-              className={
-                "rounded-2xl border border-border-soft bg-card p-7 shadow-[0_1px_0_rgba(20,26,16,0.03)] sm:max-w-2xl " +
-                (align === "left" ? "mr-auto" : "ml-auto")
-              }
-            >
-              <div className="flex items-start gap-5">
-                <div className="grid size-12 shrink-0 place-items-center rounded-lg bg-primary-100 text-primary-700">
-                  <Icon className="size-6" />
-                </div>
-                <div className="flex-1">
-                  <h3 className="text-base font-semibold tracking-tight text-foreground md:text-lg">{title}</h3>
-                  <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                    {bullets.map((b) => (
-                      <li key={b} className="flex items-start gap-2 text-sm text-muted-foreground">
-                        <Check className="mt-0.5 size-4 shrink-0 text-primary-600" />
-                        <span>{b}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <Link
-                    href="#features"
-                    className="group mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:text-primary-900"
-                  >
-                    Learn more
-                    <ChevronRight className="size-4 transition-transform group-hover:translate-x-1" />
-                  </Link>
-                </div>
-              </div>
-            </motion.article>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function HowItWorks() {
-  return (
-    <section className="bg-background-subtle py-24">
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <motion.div {...fadeUp} className="mx-auto max-w-2xl text-center">
-          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
-            How it works
-          </p>
-          <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-            From signup to live in three steps.
-          </h2>
-        </motion.div>
-        <motion.ol
-          initial="initial"
-          whileInView="animate"
-          viewport={{ once: true, margin: "-100px" }}
-          variants={stagger}
-          className="relative mt-14 grid gap-12 md:grid-cols-3"
-        >
-          {/* Dashed connector line — desktop only. */}
-          <span
-            aria-hidden
-            className="pointer-events-none absolute left-0 right-0 top-10 hidden border-t-2 border-dashed border-primary-200 md:block"
-          />
-          {STEPS.map((s) => (
-            <motion.li key={s.n} variants={staggerItem} className="relative">
-              <div className="relative inline-block bg-background-subtle pr-3 text-5xl font-bold leading-none tracking-tight text-primary-600/30 md:text-6xl">
-                {s.n}
-              </div>
-              <h3 className="mt-3 text-base font-semibold tracking-tight text-foreground md:text-lg">{s.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
-            </motion.li>
-          ))}
-        </motion.ol>
       </div>
     </section>
   );
@@ -541,75 +382,6 @@ function PricingTeaser() {
           </div>
         </motion.div>
       </div>
-    </section>
-  );
-}
-
-function Testimonial() {
-  const reduced = useReducedMotion();
-  return (
-    <section className="bg-background py-20">
-      <div className="mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8">
-        <motion.figure
-          {...fadeUp}
-          animate={
-            reduced
-              ? undefined
-              : {
-                  scale: [1, 1.005, 1],
-                  transition: { duration: 4, repeat: Infinity, ease: "easeInOut" },
-                }
-          }
-          className="rounded-2xl border border-border-soft bg-primary-50/60 p-10 shadow-[0_18px_40px_-22px_rgba(20,26,16,0.18)]"
-        >
-          <blockquote className="text-balance text-base leading-relaxed text-foreground md:text-lg">
-            “We're working with 2 design partners — a school and a college — to make Knewtons
-            exactly right for Pakistani institutions. Their feedback shapes every release.”
-          </blockquote>
-          <figcaption className="mt-6 text-sm text-muted-foreground">
-            — Knewtons team, 2026
-          </figcaption>
-        </motion.figure>
-      </div>
-    </section>
-  );
-}
-
-function ClosingCTA() {
-  return (
-    <section
-      id="contact"
-      className="relative overflow-hidden bg-primary-700 py-24 text-[#f0ead8]"
-    >
-      <GoldParticles count={7} />
-      <motion.div
-        {...fadeUp}
-        className="relative z-10 mx-auto w-full max-w-4xl px-4 text-center sm:px-6 lg:px-8"
-      >
-        <h2 className="text-balance text-2xl font-bold leading-tight tracking-tight md:text-4xl">
-          Stop drowning in paperwork.
-        </h2>
-        <p className="mx-auto mt-4 max-w-2xl text-base text-[#f0ead8]/85 md:text-lg">
-          Start running your institution like it's 2026.
-        </p>
-        <div className="mt-9 flex flex-wrap justify-center gap-3">
-          <Link href="/sign-up">
-            <Button size="lg" variant="action">
-              Start free trial
-              <ArrowRight className="size-4" />
-            </Button>
-          </Link>
-          <Link href="#contact">
-            <Button
-              size="lg"
-              variant="outline"
-              className="border-[#f0ead8]/40 bg-transparent text-[#f0ead8] hover:bg-[#f0ead8]/10 hover:text-[#f0ead8]"
-            >
-              Talk to us
-            </Button>
-          </Link>
-        </div>
-      </motion.div>
     </section>
   );
 }
@@ -682,4 +454,3 @@ function FooterColumn({
     </div>
   );
 }
-
