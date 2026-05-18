@@ -37,51 +37,97 @@ type NavItem = {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Soft tint for the icon container. Tailwind class names kept as full
+      literals so the JIT picks them up. */
+  iconBg: string;
+  iconColor: string;
   permission?: Permission;
 };
 
 const WORKSPACE_NAV: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: Home },
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    icon: Home,
+    iconBg: "bg-slate-100",
+    iconColor: "text-slate-600",
+  },
   {
     href: "/dashboard/compare",
     label: "Compare",
     icon: BarChart3,
+    iconBg: "bg-cyan-50",
+    iconColor: "text-cyan-600",
     permission: "manage_branches",
   },
-  { href: "/branches", label: "Branches", icon: GitBranch, permission: "manage_branches" },
+  {
+    href: "/branches",
+    label: "Branches",
+    icon: GitBranch,
+    iconBg: "bg-violet-50",
+    iconColor: "text-violet-600",
+    permission: "manage_branches",
+  },
   {
     href: "/dashboard/fee-templates",
     label: "Fee templates",
     icon: FileText,
+    iconBg: "bg-amber-50",
+    iconColor: "text-amber-600",
     permission: "manage_fees",
   },
   {
     href: "/dashboard/announcements",
     label: "Announcements",
     icon: Megaphone,
+    iconBg: "bg-sky-50",
+    iconColor: "text-sky-600",
     permission: "manage_communications",
   },
 ];
 
 const ACCOUNT_NAV: NavItem[] = [
-  { href: "/settings/team", label: "Team", icon: Users, permission: "manage_team" },
+  {
+    href: "/settings/team",
+    label: "Team",
+    icon: Users,
+    iconBg: "bg-indigo-50",
+    iconColor: "text-indigo-600",
+    permission: "manage_team",
+  },
   {
     href: "/settings/subscription",
     label: "Subscription",
     icon: CreditCard,
+    iconBg: "bg-green-50",
+    iconColor: "text-green-600",
     permission: "manage_subscription",
   },
   {
     href: "/dashboard/audit",
     label: "Audit log",
     icon: ScrollText,
+    iconBg: "bg-zinc-50",
+    iconColor: "text-zinc-600",
     permission: "manage_institution",
   },
 ];
 
 const SECONDARY_NAV: NavItem[] = [
-  { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/help", label: "Help", icon: HelpCircle },
+  {
+    href: "/settings",
+    label: "Settings",
+    icon: Settings,
+    iconBg: "bg-gray-100",
+    iconColor: "text-gray-600",
+  },
+  {
+    href: "/help",
+    label: "Help",
+    icon: HelpCircle,
+    iconBg: "bg-slate-100",
+    iconColor: "text-slate-600",
+  },
 ];
 
 function isActive(pathname: string, href: string): boolean {
@@ -156,12 +202,14 @@ export function OwnerSidebar({
 
       <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
         <NavSection title="Workspace" emoji="🏢">
-          {visibleWorkspace.map(({ href, label, icon: Icon }) => (
+          {visibleWorkspace.map(({ href, label, icon: Icon, iconBg, iconColor }) => (
             <NavLink
               key={href}
               href={href}
               label={label}
               icon={Icon}
+              iconBg={iconBg}
+              iconColor={iconColor}
               active={isActive(pathname, href)}
               pillId={pillId}
               onClick={onNavigate}
@@ -171,12 +219,14 @@ export function OwnerSidebar({
 
         {visibleAccount.length > 0 && (
           <NavSection title="Account" emoji="👤">
-            {visibleAccount.map(({ href, label, icon: Icon }) => (
+            {visibleAccount.map(({ href, label, icon: Icon, iconBg, iconColor }) => (
               <NavLink
                 key={href}
                 href={href}
                 label={label}
                 icon={Icon}
+                iconBg={iconBg}
+                iconColor={iconColor}
                 active={isActive(pathname, href)}
                 pillId={pillId}
                 onClick={onNavigate}
@@ -186,12 +236,14 @@ export function OwnerSidebar({
         )}
 
         <div className="mt-auto flex flex-col gap-0.5 border-t border-gray-100 pt-3">
-          {SECONDARY_NAV.map(({ href, label, icon: Icon }) => (
+          {SECONDARY_NAV.map(({ href, label, icon: Icon, iconBg, iconColor }) => (
             <NavLink
               key={href}
               href={href}
               label={label}
               icon={Icon}
+              iconBg={iconBg}
+              iconColor={iconColor}
               active={isActive(pathname, href)}
               pillId={pillId}
               onClick={onNavigate}
@@ -231,6 +283,8 @@ function NavLink({
   href,
   label,
   icon: Icon,
+  iconBg,
+  iconColor,
   active,
   pillId,
   onClick,
@@ -238,6 +292,8 @@ function NavLink({
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  iconBg: string;
+  iconColor: string;
   active: boolean;
   pillId: string;
   onClick?: () => void;
@@ -253,7 +309,7 @@ function NavLink({
         href={href}
         onClick={onClick}
         className={cn(
-          "group/nav relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+          "group/nav relative flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors duration-150",
           active
             ? "text-primary-700"
             : "text-gray-700 hover:bg-gray-50",
@@ -275,14 +331,19 @@ function NavLink({
             />
           </>
         )}
-        <Icon
+        <span
           className={cn(
-            "relative size-5 shrink-0 transition-colors duration-150",
-            active
-              ? "text-primary-600"
-              : "text-gray-400 group-hover/nav:text-gray-600",
+            "relative inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150",
+            active ? "bg-transparent" : iconBg,
           )}
-        />
+        >
+          <Icon
+            className={cn(
+              "size-4 transition-colors duration-150",
+              active ? "text-primary-600" : iconColor,
+            )}
+          />
+        </span>
         <span className="relative truncate">{label}</span>
       </Link>
     </motion.div>

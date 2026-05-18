@@ -33,41 +33,75 @@ type NavItem = {
   segment: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Soft tint for the icon container — kept as full literal Tailwind
+      classes so the JIT picks them up. */
+  iconBg: string;
+  iconColor: string;
   permission?: Permission;
 };
 
 const OPERATIONS_NAV: NavItem[] = [
-  { segment: "/dashboard", label: "Dashboard", icon: Home },
+  {
+    segment: "/dashboard",
+    label: "Dashboard",
+    icon: Home,
+    iconBg: "bg-slate-100",
+    iconColor: "text-slate-600",
+  },
   {
     segment: "/students",
     label: "Students",
     icon: Users,
+    iconBg: "bg-blue-50",
+    iconColor: "text-blue-600",
     permission: "view_students",
   },
   {
     segment: "/staff",
     label: "Staff",
     icon: Briefcase,
+    iconBg: "bg-indigo-50",
+    iconColor: "text-indigo-600",
     permission: "view_students",
   },
   {
     segment: "/settings/classes",
     label: "Classes",
     icon: School,
+    iconBg: "bg-emerald-50",
+    iconColor: "text-emerald-600",
     permission: "manage_students",
   },
-  { segment: "/fees", label: "Fees", icon: Receipt, permission: "view_fees" },
+  {
+    segment: "/fees",
+    label: "Fees",
+    icon: Receipt,
+    iconBg: "bg-amber-50",
+    iconColor: "text-amber-600",
+    permission: "view_fees",
+  },
   {
     segment: "/attendance",
     label: "Attendance",
     icon: CalendarCheck,
+    iconBg: "bg-teal-50",
+    iconColor: "text-teal-600",
     permission: "view_attendance",
   },
-  { segment: "/exams", label: "Exams", icon: GraduationCap, permission: "view_exams" },
+  {
+    segment: "/exams",
+    label: "Exams",
+    icon: GraduationCap,
+    iconBg: "bg-rose-50",
+    iconColor: "text-rose-600",
+    permission: "view_exams",
+  },
   {
     segment: "/tests",
     label: "Tests",
     icon: ClipboardCheck,
+    iconBg: "bg-purple-50",
+    iconColor: "text-purple-600",
     permission: "manage_students",
   },
 ];
@@ -77,12 +111,27 @@ const COMMS_NAV: NavItem[] = [
     segment: "/communications",
     label: "Communications",
     icon: MessageSquare,
+    iconBg: "bg-sky-50",
+    iconColor: "text-sky-600",
     permission: "manage_communications",
   },
-  { segment: "/reports", label: "Reports", icon: BarChart3, permission: "view_reports" },
+  {
+    segment: "/reports",
+    label: "Reports",
+    icon: BarChart3,
+    iconBg: "bg-slate-50",
+    iconColor: "text-slate-600",
+    permission: "view_reports",
+  },
   // Branch-scoped audit log. Visible to anyone in the branch — gating
   // happens at the page level via gateBranchAccess.
-  { segment: "/audit", label: "Audit log", icon: ScrollText },
+  {
+    segment: "/audit",
+    label: "Audit log",
+    icon: ScrollText,
+    iconBg: "bg-zinc-50",
+    iconColor: "text-zinc-600",
+  },
 ];
 
 const SECONDARY_NAV: NavItem[] = [
@@ -95,6 +144,8 @@ const SECONDARY_NAV: NavItem[] = [
     segment: "/settings",
     label: "Branch settings",
     icon: Settings,
+    iconBg: "bg-gray-100",
+    iconColor: "text-gray-600",
     permission: "manage_students",
   },
 ];
@@ -179,7 +230,7 @@ export function BranchSidebar({
 
       <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
         <NavSection title="Operations" emoji="📋">
-          {visibleOps.map(({ segment, label, icon: Icon }) => {
+          {visibleOps.map(({ segment, label, icon: Icon, iconBg, iconColor }) => {
             const href = `${base}${segment}`;
             return (
               <NavLink
@@ -187,6 +238,8 @@ export function BranchSidebar({
                 href={href}
                 label={label}
                 icon={Icon}
+                iconBg={iconBg}
+                iconColor={iconColor}
                 active={isActive(pathname, href)}
                 pillId={pillId}
                 onClick={onNavigate}
@@ -197,7 +250,7 @@ export function BranchSidebar({
 
         {visibleComms.length > 0 && (
           <NavSection title="Outreach" emoji="📢">
-            {visibleComms.map(({ segment, label, icon: Icon }) => {
+            {visibleComms.map(({ segment, label, icon: Icon, iconBg, iconColor }) => {
               const href = `${base}${segment}`;
               return (
                 <NavLink
@@ -205,6 +258,8 @@ export function BranchSidebar({
                   href={href}
                   label={label}
                   icon={Icon}
+                  iconBg={iconBg}
+                  iconColor={iconColor}
                   active={isActive(pathname, href)}
                   pillId={pillId}
                   onClick={onNavigate}
@@ -216,7 +271,7 @@ export function BranchSidebar({
 
         {visibleSecondary.length > 0 && (
           <div className="mt-auto flex flex-col gap-0.5 border-t border-gray-100 pt-3">
-            {visibleSecondary.map(({ segment, label, icon: Icon }) => {
+            {visibleSecondary.map(({ segment, label, icon: Icon, iconBg, iconColor }) => {
               const href = `${base}${segment}`;
               return (
                 <NavLink
@@ -224,6 +279,8 @@ export function BranchSidebar({
                   href={href}
                   label={label}
                   icon={Icon}
+                  iconBg={iconBg}
+                  iconColor={iconColor}
                   active={isActive(pathname, href)}
                   pillId={pillId}
                   onClick={onNavigate}
@@ -265,6 +322,8 @@ function NavLink({
   href,
   label,
   icon: Icon,
+  iconBg,
+  iconColor,
   active,
   pillId,
   onClick,
@@ -272,6 +331,8 @@ function NavLink({
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  iconBg: string;
+  iconColor: string;
   active: boolean;
   pillId: string;
   onClick?: () => void;
@@ -287,7 +348,7 @@ function NavLink({
         href={href}
         onClick={onClick}
         className={cn(
-          "group/nav relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+          "group/nav relative flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors duration-150",
           active
             ? "text-primary-700"
             : "text-gray-700 hover:bg-gray-50",
@@ -309,14 +370,19 @@ function NavLink({
             />
           </>
         )}
-        <Icon
+        <span
           className={cn(
-            "relative size-5 shrink-0 transition-colors duration-150",
-            active
-              ? "text-primary-600"
-              : "text-gray-400 group-hover/nav:text-gray-600",
+            "relative inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150",
+            active ? "bg-transparent" : iconBg,
           )}
-        />
+        >
+          <Icon
+            className={cn(
+              "size-4 transition-colors duration-150",
+              active ? "text-primary-600" : iconColor,
+            )}
+          />
+        </span>
         <span className="relative truncate">{label}</span>
       </Link>
     </motion.div>

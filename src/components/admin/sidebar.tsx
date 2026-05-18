@@ -20,6 +20,10 @@ type NavItem = {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Soft tint for the icon container — kept as full literal Tailwind
+      classes so the JIT picks them up. */
+  iconBg: string;
+  iconColor: string;
   /**
    * When set, renders a small red badge with the value next to the
    * label. Hidden when 0 or undefined.
@@ -35,16 +39,42 @@ export function AdminSidebar({
   const pathname = usePathname();
   const pillId = React.useId();
   const NAV: NavItem[] = [
-    { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/admin/tenants", label: "Tenants", icon: Building2 },
+    {
+      href: "/admin",
+      label: "Dashboard",
+      icon: LayoutDashboard,
+      iconBg: "bg-slate-100",
+      iconColor: "text-slate-600",
+    },
+    {
+      href: "/admin/tenants",
+      label: "Tenants",
+      icon: Building2,
+      iconBg: "bg-blue-50",
+      iconColor: "text-blue-600",
+    },
     {
       href: "/admin/feedback",
       label: "Feedback",
       icon: MessageSquare,
+      iconBg: "bg-rose-50",
+      iconColor: "text-rose-600",
       badge: feedbackNewCount,
     },
-    { href: "/admin/plans", label: "Plans", icon: Layers },
-    { href: "/admin/features", label: "Features", icon: Sparkles },
+    {
+      href: "/admin/plans",
+      label: "Plans",
+      icon: Layers,
+      iconBg: "bg-amber-50",
+      iconColor: "text-amber-600",
+    },
+    {
+      href: "/admin/features",
+      label: "Features",
+      icon: Sparkles,
+      iconBg: "bg-purple-50",
+      iconColor: "text-purple-600",
+    },
   ];
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-gray-100 bg-white text-gray-700">
@@ -66,7 +96,7 @@ export function AdminSidebar({
           </span>
           Admin
         </p>
-        {NAV.map(({ href, label, icon: Icon, badge }) => {
+        {NAV.map(({ href, label, icon: Icon, iconBg, iconColor, badge }) => {
           const active =
             href === "/admin" ? pathname === "/admin" : pathname?.startsWith(href) ?? false;
           const showBadge = !active && typeof badge === "number" && badge > 0;
@@ -81,7 +111,7 @@ export function AdminSidebar({
               <Link
                 href={href}
                 className={cn(
-                  "group/nav relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+                  "group/nav relative flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors duration-150",
                   active
                     ? "text-primary-700"
                     : "text-gray-700 hover:bg-gray-50",
@@ -103,14 +133,19 @@ export function AdminSidebar({
                     />
                   </>
                 )}
-                <Icon
+                <span
                   className={cn(
-                    "relative size-5 shrink-0 transition-colors duration-150",
-                    active
-                      ? "text-primary-600"
-                      : "text-gray-400 group-hover/nav:text-gray-600",
+                    "relative inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150",
+                    active ? "bg-transparent" : iconBg,
                   )}
-                />
+                >
+                  <Icon
+                    className={cn(
+                      "size-4 transition-colors duration-150",
+                      active ? "text-primary-600" : iconColor,
+                    )}
+                  />
+                </span>
                 <span className="relative flex-1 truncate">{label}</span>
                 {showBadge && (
                   <span
