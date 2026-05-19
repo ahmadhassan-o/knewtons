@@ -18,3 +18,4 @@ export * from "./academic-terms";
 export * from "./exams";
 export * from "./class-tests";
 export * from "./communications";
+export * from "./accounts";

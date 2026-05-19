@@ -1,6 +1,6 @@
 // The tenancy spine. Every tenant-scoped table downstream FKs to `institutions.id`.
 // `slug` powers <slug>.knewtons.pk; `customDomain` (when verified) powers vanity hosts.
-import { pgTable, text, timestamp, jsonb, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, jsonb, pgEnum, boolean } from "drizzle-orm/pg-core";
 import { createId } from "@paralleldrive/cuid2";
 import { subscriptionStatusEnum } from "./billing";
 
@@ -52,6 +52,12 @@ export const institutions = pgTable("institutions", {
   // primaryColorOverride: null = use the brand default (#FFB547).
   accentColorOverride: text("accent_color_override"),
   branding: jsonb("branding_jsonb").$type<Record<string, unknown>>().notNull().default({}),
+  // Phase K — Accounts. When true, branch-recorded expenses land in
+  // status='pending' and require owner approval before they're treated
+  // as real spend. Default false (most schools just want the audit trail).
+  expensesApprovalRequired: boolean("expenses_approval_required")
+    .notNull()
+    .default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -176,6 +176,13 @@
       "when": 1778794358919,
       "tag": "0024_plan_student_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1779190969998,
+      "tag": "0025_quiet_marvel_boy",
+      "breakpoints": true
     }
   ]
 }
