@@ -131,17 +131,13 @@ export default function MarketingPage() {
 
 function Hero() {
   return (
-    <section className="relative isolate overflow-hidden bg-gradient-to-b from-primary-50 via-white to-white pt-10 pb-16 lg:pt-14 lg:pb-24">
-      {/* Soft brand orbs — decorative, blurred, layered for depth. */}
+    <section className="relative isolate overflow-hidden bg-gradient-to-b from-primary-50 via-white to-white">
+      {/* Soft brand orb — decorative, top-right, blurred. */}
       <div
         aria-hidden
         className="pointer-events-none absolute -right-32 -top-24 -z-10 size-[520px] rounded-full bg-primary-500/20 blur-3xl"
       />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-40 top-1/3 -z-10 size-[420px] rounded-full bg-primary-700/10 blur-3xl"
-      />
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-[90vh] w-full max-w-7xl items-center px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
         <div className="grid w-full items-center gap-12 lg:grid-cols-[58fr_42fr] lg:gap-10">
           <div>
             <motion.span
@@ -150,7 +146,7 @@ function Hero() {
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-inset ring-primary-100"
             >
-              <Sparkles className="size-3.5 text-accent" />
+              <Sparkles className="size-3.5" />
               Built for Pakistani schools &amp; colleges
             </motion.span>
 
@@ -158,7 +154,7 @@ function Hero() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-              className="mt-5 text-balance text-3xl font-bold leading-[1.05] tracking-tight text-gray-900 sm:text-4xl lg:text-5xl"
+              className="mt-5 text-balance text-4xl font-bold leading-[1.1] tracking-tight text-gray-900 sm:text-5xl lg:text-6xl"
             >
               Stop juggling tools. Run your school{" "}
               <span className="bg-gradient-to-r from-primary-600 to-primary-500 bg-clip-text text-transparent">
