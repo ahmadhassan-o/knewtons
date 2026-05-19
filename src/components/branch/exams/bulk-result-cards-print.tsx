@@ -5,7 +5,8 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, Printer, Download } from "lucide-react";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { ResultCard, type ResultCardData } from "./result-card";
 import { printStyles } from "./single-result-card-print";
@@ -46,6 +47,14 @@ export function BulkResultCardsPrint({
   function onPrint() {
     if (typeof window !== "undefined") window.print();
   }
+  function onDownloadPdf() {
+    // Same as the single page — no extra PDF lib; operator uses "Save
+    // as PDF" in the browser print dialog. A 40-student class prints
+    // as a 40-page PDF with one card per sheet via the
+    // .result-card + .result-card { page-break-before: always } rule.
+    toast.info("Use 'Save as PDF' in the print dialog.");
+    if (typeof window !== "undefined") window.print();
+  }
 
   return (
     <div>
@@ -60,13 +69,22 @@ export function BulkResultCardsPrint({
         <p className="text-sm text-muted-foreground">
           {cards.length} cards
         </p>
-        <button
-          onClick={onPrint}
-          className="inline-flex items-center gap-1 rounded-lg bg-primary-700 px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-800"
-          disabled={isLoading}
-        >
-          <Printer className="size-4" /> Print all
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onDownloadPdf}
+            disabled={isLoading || cards.length === 0}
+            className="inline-flex items-center gap-1 rounded-lg border border-border-strong bg-background-subtle px-3 py-2 text-sm font-medium text-foreground transition hover:bg-background disabled:opacity-50"
+          >
+            <Download className="size-4" /> Download PDF
+          </button>
+          <button
+            onClick={onPrint}
+            className="inline-flex items-center gap-1 rounded-lg bg-primary-700 px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-800"
+            disabled={isLoading}
+          >
+            <Printer className="size-4" /> Print all
+          </button>
+        </div>
       </header>
       {isLoading ? (
         <p className="mt-5 text-sm text-muted-foreground">
