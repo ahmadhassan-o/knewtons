@@ -17,9 +17,11 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { AnimatedDashboardPreview } from "@/components/marketing/animated-dashboard-preview";
+import { fadeUp } from "@/lib/motion";
 
 export default function MarketingPage() {
   return (
@@ -30,7 +32,7 @@ export default function MarketingPage() {
       <SocialProof />
       <PainPoint />
       <Features />
-      <Pricing />
+      <PricingTeaser />
       <SiteFooter />
     </main>
   );
@@ -352,227 +354,79 @@ function Features() {
   );
 }
 
-// Tiers mirror the real app plan limits (200 / 1,000 / unlimited students;
-// 1 / 3 / unlimited branches). Keep these accurate — if marketing copy and
-// the actual plan gate diverge, support tickets follow.
-const PRICING_TIERS: {
-  name: string;
-  tagline: string;
-  price: string;
-  priceSuffix?: string;
-  features: string[];
-  cta: { label: string; href: string };
-  highlight?: boolean;
-}[] = [
-  {
-    name: "Starter",
-    tagline: "For single-branch schools",
-    price: "Rs 8,000",
-    priceSuffix: "/month",
-    features: [
-      "1 branch",
-      "Up to 200 students",
-      "Fee management",
-      "QR attendance",
-      "Parent SMS (limited)",
-      "Email support",
-    ],
-    cta: { label: "Start free trial", href: "/sign-up" },
-  },
-  {
-    name: "Growth",
-    tagline: "Most popular",
-    price: "Rs 18,000",
-    priceSuffix: "/month",
-    features: [
-      "Up to 3 branches",
-      "Up to 1,000 students",
-      "Everything in Starter",
-      "KuickPay payments",
-      "Result card printing",
-      "Priority WhatsApp support",
-    ],
-    cta: { label: "Start free trial", href: "/sign-up" },
-    highlight: true,
-  },
-  {
-    name: "Institution",
-    tagline: "Multi-branch & chains",
-    price: "Custom",
-    features: [
-      "Unlimited branches",
-      "Unlimited students",
-      "Everything in Growth",
-      "Dedicated account manager",
-      "Custom branding",
-      "SLA support",
-    ],
-    cta: { label: "Contact sales", href: "mailto:hello@knewtons.online" },
-  },
-];
-
-function Pricing() {
+function PricingTeaser() {
   return (
-    <section id="pricing" className="bg-white py-20 lg:py-28">
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-3xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary-600">
-            SIMPLE PRICING
+    <section id="pricing" className="bg-background py-24">
+      <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-8">
+        <motion.div
+          {...fadeUp}
+          className="rounded-2xl border-2 border-accent bg-card p-10 text-center shadow-[0_8px_30px_-18px_rgba(168,153,104,0.5)]"
+        >
+          <p className="text-[12px] font-medium uppercase tracking-[0.1em] text-primary-700">
+            Pricing
           </p>
-          <h2 className="mt-3 text-balance text-3xl font-bold tracking-tight text-gray-900 lg:text-4xl">
-            One platform. Three plans. No surprises.
+          <h2 className="mt-3 text-balance text-xl font-semibold tracking-tight text-foreground md:text-2xl">
+            Free 14-day trial.
           </h2>
-        </div>
-
-        <div className="mt-14 grid items-stretch gap-6 md:grid-cols-3">
-          {PRICING_TIERS.map((tier) => (
-            <PricingCard key={tier.name} tier={tier} />
-          ))}
-        </div>
-
-        <p className="mt-10 text-center text-sm text-muted-foreground">
-          All plans include a 14-day free trial · No credit card required to start
-        </p>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Final pricing announced soon — currently in private beta with select institutions.
+            Talk to us for early access and a custom rollout plan.
+          </p>
+          <div className="mt-8 flex justify-center">
+            <Link href="/sign-up">
+              <Button size="lg" variant="action">
+                Get early access
+                <ArrowRight className="size-4" />
+              </Button>
+            </Link>
+          </div>
+        </motion.div>
       </div>
     </section>
   );
 }
 
-function PricingCard({
-  tier,
-}: {
-  tier: (typeof PRICING_TIERS)[number];
-}) {
-  const isMailto = tier.cta.href.startsWith("mailto:");
-  const CTAEl = isMailto ? "a" : Link;
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-60px" }}
-      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      className={`relative flex flex-col rounded-2xl bg-card p-8 transition-shadow duration-200 ${
-        tier.highlight
-          ? "shadow-lg ring-2 ring-primary-500 lg:scale-105"
-          : "shadow-sm ring-1 ring-gray-200 hover:shadow-md"
-      }`}
-    >
-      {tier.highlight && (
-        <span className="absolute -top-3 left-1/2 inline-flex -translate-x-1/2 items-center rounded-full bg-accent px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-gray-900 shadow-sm">
-          Most popular
-        </span>
-      )}
-
-      <div>
-        <h3 className="text-lg font-bold tracking-tight text-gray-900">
-          {tier.name}
-        </h3>
-        <p className="mt-1 text-sm text-muted-foreground">{tier.tagline}</p>
-      </div>
-
-      <div className="mt-6 flex items-baseline gap-1">
-        <span className="text-4xl font-bold tracking-tight text-gray-900">
-          {tier.price}
-        </span>
-        {tier.priceSuffix && (
-          <span className="text-sm text-muted-foreground">{tier.priceSuffix}</span>
-        )}
-      </div>
-
-      <ul className="mt-6 flex-1 space-y-3">
-        {tier.features.map((f) => (
-          <li
-            key={f}
-            className="flex items-start gap-2.5 text-sm leading-relaxed text-gray-700"
-          >
-            <Check className="mt-0.5 size-4 shrink-0 text-primary-600" />
-            <span>{f}</span>
-          </li>
-        ))}
-      </ul>
-
-      <CTAEl
-        href={tier.cta.href}
-        className={`mt-8 inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold transition-all ${
-          tier.highlight
-            ? "bg-primary-600 text-white shadow-sm hover:-translate-y-px hover:bg-primary-700 hover:shadow-md"
-            : "bg-white text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50"
-        }`}
-      >
-        {tier.cta.label}
-      </CTAEl>
-    </motion.div>
-  );
-}
-
 function SiteFooter() {
   return (
-    <footer className="bg-primary-900 text-white/80">
-      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-10 md:grid-cols-4">
-          <div>
-            <Logo size="md" inverse />
-            <p className="mt-4 max-w-xs text-sm text-white/60">
-              The operating system for Pakistani schools and colleges.
-            </p>
-          </div>
-
-          <FooterColumn
-            title="Product"
-            links={[
-              { href: "#features", label: "Features" },
-              { href: "#pricing", label: "Pricing" },
-              { href: "#features", label: "For Schools" },
-              { href: "#features", label: "For Colleges" },
-            ]}
-          />
-
-          <FooterColumn
-            title="Resources"
-            links={[
-              { href: "/help", label: "Help" },
-              {
-                href: "https://status.knewtons.online",
-                label: "System Status",
-                external: true,
-              },
-            ]}
-          />
-
-          <div>
-            <h4 className="text-sm font-semibold tracking-tight text-white">
-              Company
-            </h4>
-            <ul className="mt-4 space-y-2.5 text-sm">
-              <li>
-                <a
-                  href="mailto:hello@knewtons.online"
-                  className="text-white/60 transition hover:text-white"
-                >
-                  Contact
-                </a>
-              </li>
-            </ul>
-
-            <h4 className="mt-8 text-sm font-semibold tracking-tight text-white">
-              Legal
-            </h4>
-            <p className="mt-4 text-sm text-white/50">
-              Privacy · Terms · DPA{" "}
-              <span className="text-white/40">(coming soon)</span>
-            </p>
-          </div>
+    <footer className="bg-[#0a0a0a] py-14 text-[#f0ead8]/80">
+      <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 sm:px-6 md:grid-cols-4 lg:px-8">
+        <div>
+          <Logo size="md" inverse />
+          <p className="mt-4 max-w-xs text-sm text-[#f0ead8]/60">
+            The operating system for Pakistani schools and colleges.
+          </p>
         </div>
-
-        <div className="mt-12 flex flex-col items-start gap-3 border-t border-white/10 pt-6 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between">
-          <span>© 2026 Knewtons. All rights reserved.</span>
-          <span>
-            Built in Pakistan{" "}
-            <span aria-label="Pakistan flag" role="img">
-              🇵🇰
-            </span>
-          </span>
-        </div>
+        <FooterColumn
+          title="Product"
+          links={[
+            { href: "#features", label: "Features" },
+            { href: "#pricing", label: "Pricing" },
+            { href: "#", label: "Roadmap" },
+          ]}
+        />
+        <FooterColumn
+          title="Resources"
+          links={[
+            { href: "#", label: "Documentation" },
+            { href: "#", label: "Help Center" },
+            { href: "#", label: "Status" },
+          ]}
+        />
+        <FooterColumn
+          title="Company"
+          links={[
+            { href: "#", label: "About" },
+            { href: "#contact", label: "Contact" },
+            { href: "#", label: "Privacy" },
+            { href: "#", label: "Terms" },
+          ]}
+        />
+      </div>
+      <div className="mx-auto mt-10 flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-[#f0ead8]/10 px-4 pt-6 text-xs text-[#f0ead8]/50 sm:px-6 lg:px-8">
+        <span>© {new Date().getFullYear()} Knewtons.</span>
+        <span>
+          Built in Pakistan with care <span aria-label="Pakistan flag">🇵🇰</span>
+        </span>
       </div>
     </footer>
   );
@@ -583,35 +437,19 @@ function FooterColumn({
   links,
 }: {
   title: string;
-  links: { href: string; label: string; external?: boolean }[];
+  links: { href: string; label: string }[];
 }) {
   return (
     <div>
-      <h4 className="text-sm font-semibold tracking-tight text-white">{title}</h4>
+      <h4 className="text-sm font-semibold tracking-tight text-[#f0ead8]">{title}</h4>
       <ul className="mt-4 space-y-2.5 text-sm">
-        {links.map((l) =>
-          l.external ? (
-            <li key={l.label}>
-              <a
-                href={l.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white/60 transition hover:text-white"
-              >
-                {l.label}
-              </a>
-            </li>
-          ) : (
-            <li key={l.label}>
-              <Link
-                href={l.href}
-                className="text-white/60 transition hover:text-white"
-              >
-                {l.label}
-              </Link>
-            </li>
-          ),
-        )}
+        {links.map((l) => (
+          <li key={l.label}>
+            <Link href={l.href} className="text-[#f0ead8]/60 transition hover:text-[#f0ead8]">
+              {l.label}
+            </Link>
+          </li>
+        ))}
       </ul>
     </div>
   );
