@@ -17,6 +17,7 @@ import { users, accounts } from "@/db/schema/auth";
 import { auditLogs } from "@/db/schema/audit";
 import { plans, subscriptions } from "@/db/schema/billing";
 import { academicTerms } from "@/db/schema/academic-terms";
+import { expenseCategories } from "@/db/schema/accounts";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
 
@@ -301,6 +302,46 @@ async function seedDefaultTermsIfMissing(
   return { seeded: DEFAULT_TERM_NAMES.length };
 }
 
+// Default expense buckets for a freshly-created branch. Salaries is in
+// the list intentionally even though the salaries area writes via a
+// separate table — it gives the operator a single rollup category if
+// they want to mirror cash outflows on the expense ledger.
+const DEFAULT_EXPENSE_CATEGORY_NAMES: { name: string; displayOrder: number }[] = [
+  { name: "Utilities", displayOrder: 1 },
+  { name: "Rent", displayOrder: 2 },
+  { name: "Supplies", displayOrder: 3 },
+  { name: "Maintenance", displayOrder: 4 },
+  { name: "Transport", displayOrder: 5 },
+  { name: "Salaries", displayOrder: 6 },
+  { name: "Misc", displayOrder: 7 },
+];
+
+// Mirrors seedDefaultTermsIfMissing — bails out when any expense
+// category already exists for the branch (active or soft-deleted).
+// Called from branch.create and from the manual
+// branch.seedDefaultExpenseCategories mutation for pre-existing
+// branches.
+async function seedDefaultExpenseCategoriesIfMissing(
+  database: typeof import("@/db").db,
+  branchId: string,
+): Promise<{ seeded: number }> {
+  const [{ existing }] = await database
+    .select({ existing: count() })
+    .from(expenseCategories)
+    .where(eq(expenseCategories.branchId, branchId));
+  if (Number(existing) > 0) return { seeded: 0 };
+  await database
+    .insert(expenseCategories)
+    .values(
+      DEFAULT_EXPENSE_CATEGORY_NAMES.map((c) => ({
+        branchId,
+        name: c.name,
+        displayOrder: c.displayOrder,
+      })),
+    );
+  return { seeded: DEFAULT_EXPENSE_CATEGORY_NAMES.length };
+}
+
 async function ensureMember(
   database: typeof import("@/db").db,
   institutionId: string,
@@ -422,6 +463,9 @@ export const branchRouter = router({
         // Seed default academic terms so the branch is usable straight
         // away — no empty-state hop in the settings UI.
         await seedDefaultTermsIfMissing(ctx.db, created.id);
+        // Same idea for the accounts module — give the branch a
+        // sensible list of expense buckets out of the box.
+        await seedDefaultExpenseCategoriesIfMissing(ctx.db, created.id);
       }
       if (created && input.loginEmail && input.loginPassword) {
         await upsertBranchServiceUser(
@@ -816,6 +860,38 @@ export const branchRouter = router({
         await logAction({
           ctx,
           action: "branch.terms_seeded",
+          entityType: "branch",
+          entityId: existing.id,
+          entityLabel: existing.name,
+          branchId: existing.id,
+          details: { seeded: result.seeded },
+        });
+      }
+      return result;
+    }),
+
+  // Manual backfill for branches that pre-date the accounts module.
+  // No-op when the branch already has any expense_categories — safe to
+  // call repeatedly. Gated on manage_fees, matching the rest of the
+  // accounts surface.
+  seedDefaultExpenseCategories: tenantProcedure
+    .input(z.object({ branchId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      requirePermission(ctx.currentMembership.role as Role, "manage_fees");
+      const existing = await getBranchInTenant(
+        ctx.db,
+        ctx.currentInstitution.id,
+        input.branchId,
+      );
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+      const result = await seedDefaultExpenseCategoriesIfMissing(
+        ctx.db,
+        input.branchId,
+      );
+      if (result.seeded > 0) {
+        await logAction({
+          ctx,
+          action: "branch.expense_categories_seeded",
           entityType: "branch",
           entityId: existing.id,
           entityLabel: existing.name,
