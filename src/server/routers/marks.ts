@@ -3,7 +3,7 @@
 // is published — corrections must go through unpublishResults first.
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { router, tenantProcedure } from "../trpc";
 import { branches } from "@/db/schema/branches";
 import { institutions } from "@/db/schema/institutions";
@@ -23,8 +23,125 @@ import {
   classTestResults,
 } from "@/db/schema/class-tests";
 import { academicTerms } from "@/db/schema/academic-terms";
+import { academicYears, gradeBands } from "@/db/schema/academics";
+import {
+  attendanceRecords,
+  attendanceSessions,
+} from "@/db/schema/attendance";
 import { requirePermission, type Role } from "@/lib/permissions";
 import { logAction } from "@/lib/audit";
+
+// Shared helper: fetches the branding columns, the grade-bands list for
+// the exam's academic year, and a batched attendance summary for the
+// given students. Centralised so getResultCard (single) and
+// getResultCardsBatch return the exact same enrichment shape — the
+// redesigned <ResultCard /> reads these and degrades cleanly when any
+// piece is missing.
+async function loadResultCardExtras(input: {
+  db: typeof import("@/db").db;
+  institutionId: string;
+  examRow: typeof exams.$inferSelect;
+  studentIds: string[];
+}) {
+  const { db, institutionId, examRow, studentIds } = input;
+
+  // Branding overrides from the institution row. logoUrl is also pulled
+  // by the existing institution SELECT in the caller; we duplicate the
+  // read here so this helper is self-contained.
+  const [inst] = await db
+    .select({
+      primary: institutions.primaryColorOverride,
+      accent: institutions.accentColorOverride,
+      logoUrl: institutions.logoUrl,
+    })
+    .from(institutions)
+    .where(eq(institutions.id, institutionId))
+    .limit(1);
+  const branding = {
+    primary: inst?.primary ?? null,
+    accent: inst?.accent ?? null,
+    logoUrl: inst?.logoUrl ?? null,
+  };
+
+  // Grade bands from the academic year's default scale. Empty list when
+  // no scale is configured — the card then falls back to the cached
+  // overall letterGrade only and hides the per-subject grade column.
+  const [year] = await db
+    .select({
+      scaleId: academicYears.defaultGradingScaleId,
+      startDate: academicYears.startDate,
+    })
+    .from(academicYears)
+    .where(eq(academicYears.id, examRow.academicYearId))
+    .limit(1);
+  const bandsRows = year?.scaleId
+    ? await db
+        .select({
+          grade: gradeBands.grade,
+          minPct: gradeBands.minPct,
+          maxPct: gradeBands.maxPct,
+          gp: gradeBands.gp,
+          isPass: gradeBands.isPass,
+          displayOrder: gradeBands.displayOrder,
+        })
+        .from(gradeBands)
+        .where(eq(gradeBands.gradingScaleId, year.scaleId))
+        .orderBy(asc(gradeBands.displayOrder), desc(gradeBands.minPct))
+    : [];
+
+  // Attendance summary: count records for the academic year window
+  // [year.startDate, min(today, exam.resultPublishDate)]. "Present"
+  // includes late + half-day + excused (the same buckets Pakistani
+  // schools usually treat as attended); the denominator excludes
+  // 'not_marked' so unfilled cells don't drag the percentage down. One
+  // grouped query regardless of class size. Students with zero marked
+  // records simply don't appear in the map — the card omits the line
+  // cleanly rather than showing a fake 0%.
+  const attendanceByStudent = new Map<
+    string,
+    { present: number; total: number; percentage: number }
+  >();
+  if (studentIds.length > 0 && year?.startDate) {
+    const today = new Date().toISOString().slice(0, 10);
+    const cutoff =
+      examRow.resultPublishDate && examRow.resultPublishDate < today
+        ? examRow.resultPublishDate
+        : today;
+    const attRows = await db
+      .select({
+        studentId: attendanceRecords.studentId,
+        present: sql<number>`count(*) filter (where ${attendanceRecords.status} in ('present','late','half_day','excused'))::int`,
+        total: sql<number>`count(*) filter (where ${attendanceRecords.status} != 'not_marked')::int`,
+      })
+      .from(attendanceRecords)
+      .innerJoin(
+        attendanceSessions,
+        eq(attendanceSessions.id, attendanceRecords.sessionId),
+      )
+      .where(
+        and(
+          inArray(attendanceRecords.studentId, studentIds),
+          eq(attendanceSessions.academicYearId, examRow.academicYearId),
+          gte(attendanceSessions.date, year.startDate),
+          lte(attendanceSessions.date, cutoff),
+        ),
+      )
+      .groupBy(attendanceRecords.studentId);
+    for (const r of attRows) {
+      const total = Number(r.total);
+      const present = Number(r.present);
+      if (total > 0) {
+        attendanceByStudent.set(r.studentId, {
+          present,
+          total,
+          percentage: Math.round((present / total) * 1000) / 10,
+        });
+      }
+    }
+  }
+
+  return { branding, gradeBands: bandsRows, attendanceByStudent };
+}
 
 async function getExamInTenant(
   database: typeof import("@/db").db,
@@ -699,6 +816,13 @@ export const marksRouter = router({
         autoByName.set(r.subjectName, cur);
       }
 
+      const extras = await loadResultCardExtras({
+        db: ctx.db,
+        institutionId: ctx.currentInstitution.id,
+        examRow: found.exam,
+        studentIds: [input.studentId],
+      });
+
       return {
         institution: institution ?? null,
         branch: branchRow ?? null,
@@ -742,6 +866,13 @@ export const marksRouter = router({
           };
         }),
         result: resultRow ?? null,
+        // Phase K: branding for the redesigned card + grade-band list
+        // for per-subject grade computation (Decision 1) and the legend
+        // + attendance summary (null when no marked records exist).
+        branding: extras.branding,
+        gradeBands: extras.gradeBands,
+        attendance:
+          extras.attendanceByStudent.get(input.studentId) ?? null,
       };
     }),
 
@@ -987,6 +1118,13 @@ export const marksRouter = router({
         .map((id) => studentRows.find((s) => s.id === id))
         .filter((s): s is NonNullable<typeof s> => !!s);
 
+      const extras = await loadResultCardExtras({
+        db: ctx.db,
+        institutionId: ctx.currentInstitution.id,
+        examRow: found.exam,
+        studentIds: input.studentIds,
+      });
+
       return ordered.map((student) => {
         const klass = student.currentClassId
           ? classMap.get(student.currentClassId) ?? null
@@ -1043,6 +1181,12 @@ export const marksRouter = router({
             };
           }),
           result: resultsByStudent.get(student.id) ?? null,
+          // Phase K extras: branding + grade bands are shared across
+          // every card in the batch; attendance is per-student (null
+          // when the student has no marked records in the window).
+          branding: extras.branding,
+          gradeBands: extras.gradeBands,
+          attendance: extras.attendanceByStudent.get(student.id) ?? null,
         };
       });
     }),
