@@ -26,6 +26,7 @@ import {
   type StructureDialogInitial,
 } from "./salary-structure-dialog";
 import { AdvanceDialog } from "./advance-dialog";
+import { PayrollRunSection } from "./payroll-run-section";
 
 export function SalariesClient({
   branchId,
@@ -107,6 +108,9 @@ export function SalariesClient({
       </div>
 
       <AccountsTabs branchId={branchId} active="salaries" />
+
+      {/* Run payroll + register */}
+      <PayrollRunSection branchId={branchId} canManage={canManage} />
 
       {/* Structures */}
       <section className="rounded-2xl border border-border-soft bg-card">
