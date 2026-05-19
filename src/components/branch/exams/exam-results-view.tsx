@@ -4,7 +4,7 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, AlertTriangle, FileText, Printer } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,22 +42,34 @@ export function ExamResultsView({
     if (!classId && classes[0]) setClassId(classes[0].id);
   }, [classId, classes]);
 
+  // Class-results table only renders when results are published — that
+  // is unchanged. Per Decision 3, the result-card entry-points stay
+  // open for unpublished exams (teachers can still preview / print);
+  // we just surface a visible warning so it's never a surprise.
   const list = trpc.marks.getClassResults.useQuery(
     { examId, classId },
     { enabled: !!classId && isPublished },
   );
 
-  if (!isPublished) {
-    return (
-      <p className="rounded-xl border border-dashed border-border-soft bg-card p-10 text-center text-sm text-muted-foreground">
-        Results aren't published yet. Open marks entry, save the marks, then
-        click <strong>Publish results</strong>.
-      </p>
-    );
-  }
+  const firstClassId = classes[0]?.id;
+  const bulkPrintHref =
+    firstClassId
+      ? `/b/${branchId}/exams/${examId}/result-cards/bulk-print?classId=${firstClassId}`
+      : `/b/${branchId}/exams/${examId}/result-cards/bulk-print`;
 
   return (
     <div>
+      {!isPublished && (
+        <div className="mb-4 flex items-start gap-2 rounded-md border border-warning bg-warning-bg px-3 py-2 text-xs text-warning-fg">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <div>
+            <b>Results not yet published.</b> You can still preview and print
+            cards from here, but the per-class table below stays empty until
+            you open marks entry and click <strong>Publish results</strong>.
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
@@ -75,16 +87,31 @@ export function ExamResultsView({
             ))}
           </select>
         </div>
-        <Link
-          href={`/b/${branchId}/exams/${examId}/result-cards`}
-          className="inline-flex items-center gap-1 rounded-lg bg-primary-700 px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-800"
-        >
-          Result cards <ArrowRight className="size-4" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={bulkPrintHref}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex items-center gap-1 rounded-lg border border-border-strong bg-card px-3 py-2 text-sm font-medium text-foreground transition hover:bg-background-subtle"
+          >
+            <Printer className="size-4" /> Print result cards
+          </Link>
+          <Link
+            href={`/b/${branchId}/exams/${examId}/result-cards`}
+            className="inline-flex items-center gap-1 rounded-lg bg-primary-700 px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-800"
+          >
+            <FileText className="size-4" /> Result cards
+            <ArrowRight className="size-4" />
+          </Link>
+        </div>
       </div>
 
       <section className="mt-4 overflow-hidden rounded-xl border border-border-soft bg-card shadow-[0_1px_0_rgba(20,26,16,0.03)]">
-        {list.isLoading ? (
+        {!isPublished ? (
+          <p className="p-10 text-center text-sm text-muted-foreground">
+            Per-class results appear here once the exam is published.
+          </p>
+        ) : list.isLoading ? (
           <div className="p-5">
             <Skeleton className="h-32" />
           </div>
