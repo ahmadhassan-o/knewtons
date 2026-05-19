@@ -19,6 +19,7 @@ import {
   Settings,
   ScrollText,
   ClipboardCheck,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -103,6 +104,14 @@ const OPERATIONS_NAV: NavItem[] = [
     iconBg: "bg-purple-50",
     iconColor: "text-purple-600",
     permission: "manage_students",
+  },
+  {
+    segment: "/accounts",
+    label: "Accounts",
+    icon: Wallet,
+    iconBg: "bg-emerald-50",
+    iconColor: "text-emerald-600",
+    permission: "view_fees",
   },
 ];
 

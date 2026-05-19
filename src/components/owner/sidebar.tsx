@@ -23,6 +23,7 @@ import {
   FileText,
   Megaphone,
   ScrollText,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
@@ -83,6 +84,14 @@ const WORKSPACE_NAV: NavItem[] = [
     iconBg: "bg-sky-50",
     iconColor: "text-sky-600",
     permission: "manage_communications",
+  },
+  {
+    href: "/dashboard/accounts",
+    label: "Accounts",
+    icon: Wallet,
+    iconBg: "bg-emerald-50",
+    iconColor: "text-emerald-600",
+    permission: "manage_branches",
   },
 ];
 
