@@ -38,6 +38,7 @@ import { communicationRouter } from "./communication";
 import { notificationSettingsRouter } from "./notificationSettings";
 import { feedbackRouter } from "./feedback";
 import { expenseRouter } from "./expense";
+import { salaryRouter } from "./salary";
 
 export const appRouter = router({
   auth: authRouter,
@@ -78,6 +79,7 @@ export const appRouter = router({
   notificationSettings: notificationSettingsRouter,
   feedback: feedbackRouter,
   expense: expenseRouter,
+  salary: salaryRouter,
 });
 
 export type AppRouter = typeof appRouter;
