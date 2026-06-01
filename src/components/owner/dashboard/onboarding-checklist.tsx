@@ -1,3 +1,8 @@
+/**
+ * @deprecated No longer mounted on any dashboard — replaced by contextual
+ * SetupGate blockers at action entry points (exams, tests, attendance,
+ * vouchers, payroll). Kept on disk for reference / potential repurposing.
+ */
 // Post-onboarding "complete your setup" card. The wizard required four
 // core steps (institution, head office, academic year, trial subscription)
 // so those are pre-checked when this component mounts; the others are

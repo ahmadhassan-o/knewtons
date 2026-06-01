@@ -1,8 +1,12 @@
 // Owner dashboard. Institution-wide oversight: aggregate metrics across
-// every branch, a "Your branches" widget that links into each branch's
-// own dashboard, and the institution-level setup checklist. Operational
-// quick actions live in the BRANCH dashboard now — this surface is for
-// looking across branches, not doing day-to-day work.
+// every branch and a "Your branches" widget that links into each
+// branch's own dashboard. Operational quick actions live in the BRANCH
+// dashboard now — this surface is for looking across branches, not
+// doing day-to-day work.
+//
+// The legacy institution-level setup checklist is no longer mounted —
+// downstream pages render contextual SetupGate blockers when a
+// prerequisite is missing (see src/components/branch/common/setup-gate.tsx).
 //
 // Branch-scoped users (branch_admin, accountant, …) who type /dashboard
 // directly get punted to /b/<their-branch>/dashboard so they don't see a
@@ -18,7 +22,6 @@ import { institutions } from "@/db/schema/institutions";
 import { memberships } from "@/db/schema/memberships";
 import { branches } from "@/db/schema/branches";
 import { academicYears } from "@/db/schema/academics";
-import { classes } from "@/db/schema/classes";
 import {
   UserPlus,
   Receipt,
@@ -28,10 +31,6 @@ import {
   GitBranchPlus,
 } from "lucide-react";
 import { WelcomeStrip } from "@/components/owner/dashboard/welcome-strip";
-import {
-  OnboardingChecklist,
-  type ChecklistItem,
-} from "@/components/owner/dashboard/onboarding-checklist";
 import { InstitutionOverview } from "@/components/owner/dashboard/institution-overview";
 import { OwnerSpotlight } from "@/components/owner/dashboard/owner-spotlight";
 import { OwnerPrimaryStat } from "@/components/owner/dashboard/primary-stat";
@@ -81,7 +80,7 @@ export default async function DashboardPage() {
     .limit(1);
   if (!institution) return null;
 
-  // Owner-shell reads needed for the checklist + activity feed. The
+  // Owner-shell reads needed for the activity feed + spotlight. The
   // cross-branch aggregate widgets fetch their own data via
   // owner.* tRPC procedures — keeps this server component lean.
   const [
@@ -89,7 +88,6 @@ export default async function DashboardPage() {
     activeBranchesRow,
     activeMembershipsRow,
     yearRows,
-    classCountTotalRow,
   ] = await Promise.all([
     db
       .select({
@@ -127,12 +125,11 @@ export default async function DashboardPage() {
       .where(eq(academicYears.institutionId, institution.id))
       .orderBy(asc(academicYears.createdAt))
       .limit(1),
-    db.select({ n: count() }).from(classes).where(eq(classes.isActive, true)),
   ]);
 
-  // Owner count drives the "team invited" check — owners predate the
-  // invite flow (acceptedAt = null), so we count them separately and
-  // compare to the total membership count.
+  // Owner count drives the "team invited" entry in the activity feed —
+  // owners predate the invite flow (acceptedAt = null), so we count them
+  // separately and compare to the total membership count.
   const [{ ownerCount }] = await db
     .select({ ownerCount: count() })
     .from(memberships)
@@ -149,24 +146,6 @@ export default async function DashboardPage() {
   const teamInvited = totalActiveMemberships > Number(ownerCount);
 
   const academicYear = yearRows[0] ?? null;
-  const totalActiveClasses = Number(classCountTotalRow[0]?.n ?? 0);
-
-  const checklist: ChecklistItem[] = [
-    { label: "Institution details set", done: !!institution.institutionType },
-    { label: "Head office added", done: branchRows.some((b) => b.isHeadOffice) },
-    {
-      label: "Add additional branches",
-      done: branchRows.filter((b) => b.isActive).length > 1,
-      href: "/branches",
-    },
-    {
-      label: "Set up classes in head office",
-      done: totalActiveClasses > 0,
-      href: "/branches",
-    },
-    { label: "Invite team members", done: teamInvited, href: "/settings/team" },
-    { label: "Academic year configured", done: !!academicYear },
-  ];
 
   // Activity feed seed: institution creation, head office, academic year,
   // team invites. Newest first, capped at 6 items.
@@ -267,8 +246,6 @@ export default async function DashboardPage() {
         institutionName={institution.name}
         branchLabel={`${totalActiveBranches} ${totalActiveBranches === 1 ? "branch" : "branches"}`}
       />
-
-      <OnboardingChecklist items={checklist} />
 
       {showOverview ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

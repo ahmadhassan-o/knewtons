@@ -1,14 +1,18 @@
 // Branch dashboard. The branch layout already verified session, branch
 // existence, access, and subscription — so we re-fetch only the data we
 // need to render: branch row, staff count, subscription state for the
-// trial banner, and the active class count to drive the setup checklist.
+// trial banner, and the active class count.
 //
 // Operational metrics (students, today's collection, pending vouchers)
 // are placeholders today — the People / Fees modules haven't shipped, so
 // we render zeros rather than fake data.
+//
+// The legacy "Complete your setup" checklist is no longer mounted here —
+// downstream pages render a contextual SetupGate when prerequisite data
+// is missing (see src/components/branch/common/setup-gate.tsx).
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { eq, and, asc, count, or, isNull, sql } from "drizzle-orm";
+import { eq, and, count, isNull, sql } from "drizzle-orm";
 import { formatDistanceToNow } from "date-fns";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
@@ -29,10 +33,6 @@ import {
   FileText,
 } from "lucide-react";
 import { WelcomeStrip } from "@/components/owner/dashboard/welcome-strip";
-import {
-  OnboardingChecklist,
-  type ChecklistItem,
-} from "@/components/owner/dashboard/onboarding-checklist";
 import {
   ActivityWidget,
   type ActivityItem,
@@ -124,24 +124,6 @@ export default async function BranchDashboardPage({
   const totalActiveStaff = branchStaff + instOwnersHr;
   const branchClassCount = Number(classCountRow[0]?.n ?? 0);
 
-  // We treat the act of being able to mark attendance as a once-only
-  // setup; for now it's a placeholder — flips when the Attendance module
-  // lands and there's a real configuration row to check.
-  const checklist: ChecklistItem[] = [
-    {
-      label: "Set up classes for this branch",
-      done: branchClassCount > 0,
-      href: `/b/${branchId}/settings/classes`,
-    },
-    { label: "Add students", done: false, href: `/b/${branchId}/students` },
-    { label: "Set up fee structure", done: false, href: `/b/${branchId}/fees` },
-    {
-      label: "Configure attendance",
-      done: false,
-      href: `/b/${branchId}/attendance`,
-    },
-  ];
-
   // Trial countdown moved to the app shell — rendered once at the top of
   // the layout instead of inline on the dashboard. See TrialBanner.
 
@@ -214,8 +196,6 @@ export default async function BranchDashboardPage({
         institutionName={institution.name}
         branchLabel={branch.name}
       />
-
-      <OnboardingChecklist items={checklist} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 gap-6">
