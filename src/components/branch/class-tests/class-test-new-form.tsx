@@ -8,9 +8,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { GraduationCap } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SetupGate } from "@/components/branch/common/setup-gate";
 
 type SubjectRow = {
   key: string;
@@ -113,6 +115,33 @@ export function ClassTestNewForm({ branchId }: { branchId: string }) {
         displayOrder: idx,
       })),
     });
+  }
+
+  // Setup gate: can't create a test without at least one class to pick.
+  const classesLoaded = !classesQ.isLoading;
+  const hasClasses = classOptions.length > 0;
+
+  if (classesLoaded && !hasClasses) {
+    return (
+      <div className="max-w-3xl">
+        <div className="mb-4">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={`/b/${branchId}/tests`}>
+              <ArrowLeft className="size-4" /> All tests
+            </Link>
+          </Button>
+        </div>
+        <SetupGate
+          icon={<GraduationCap className="size-7" />}
+          title="Add classes first"
+          description="A class test needs a class to attach to. Set up your branch's classes before creating a test."
+          primaryCta={{
+            label: "Set up classes",
+            href: `/b/${branchId}/settings/classes`,
+          }}
+        />
+      </div>
+    );
   }
 
   return (

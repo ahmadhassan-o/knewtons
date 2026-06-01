@@ -10,6 +10,7 @@ import { format } from "date-fns";
 import { CalendarCheck, BarChart3, History, Cpu } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { SetupGate } from "@/components/branch/common/setup-gate";
 import { TodayMarkingTab } from "./today-marking-tab";
 import { PastSessionsTab } from "./past-sessions-tab";
 import { ReportsTab } from "./reports-tab";
@@ -54,6 +55,17 @@ export function AttendanceHub({
   }
 
   const today = trpc.attendance.branchAttendanceToday.useQuery({ branchId });
+
+  // Setup gate: marking the register needs classes with sections. We
+  // reuse class.listForBranch (each class carries its `sections` array)
+  // so there's no parallel check query. Past sessions / reports stay
+  // accessible — historical data may still be meaningful even if the
+  // current setup is empty.
+  const classListQuery = trpc.class.listForBranch.useQuery({ branchId });
+  const classesLoaded = !classListQuery.isLoading;
+  const hasClassWithSections = (classListQuery.data ?? []).some(
+    (c) => (c.sections?.length ?? 0) > 0,
+  );
 
   const todayLabel = format(new Date(), "EEEE, MMM d");
   const pct = today.data
@@ -117,9 +129,19 @@ export function AttendanceHub({
       </nav>
 
       <div className="mt-5">
-        {active === "today" && (
+        {active === "today" && classesLoaded && !hasClassWithSections ? (
+          <SetupGate
+            icon={<CalendarCheck className="size-7" />}
+            title="Add classes and sections first"
+            description="Attendance is marked per class section. Configure your branch's classes (and at least one section under each) before you can mark a register."
+            primaryCta={{
+              label: "Set up classes",
+              href: `/b/${branchId}/settings/classes`,
+            }}
+          />
+        ) : active === "today" ? (
           <TodayMarkingTab branchId={branchId} canMark={canMark} />
-        )}
+        ) : null}
         {active === "past" && (
           <PastSessionsTab branchId={branchId} canMark={canMark} />
         )}

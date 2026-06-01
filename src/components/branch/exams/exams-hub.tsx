@@ -13,6 +13,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { SetupGate } from "@/components/branch/common/setup-gate";
 import { ExamCardsList } from "./exam-cards-list";
 import { SubjectsManager } from "./subjects-manager";
 import { ExamCreateWizard } from "./exam-create-wizard";
@@ -50,6 +51,14 @@ export function ExamsHub({
   const active = asTab(params.get("tab") ?? initialTab);
   const [createOpen, setCreateOpen] = React.useState(false);
 
+  // Setup gate: exams need at least one class to attach to. We use the
+  // same query the create wizard / lists use, so no parallel check. The
+  // Subjects tab is institution-level (catalog management) and stays
+  // open even with zero classes — that's where users add the prereqs
+  // for class-subject assignments.
+  const classListQuery = trpc.class.listForBranch.useQuery({ branchId });
+  const hasClasses = (classListQuery.data?.length ?? 0) > 0;
+
   function setTab(tab: Tab) {
     const next = new URLSearchParams(params.toString());
     if (tab === "active") next.delete("tab");
@@ -69,7 +78,7 @@ export function ExamsHub({
             Setup exams, enter marks, and publish result cards.
           </p>
         </div>
-        {canManage && active !== "subjects" && (
+        {canManage && active !== "subjects" && hasClasses && (
           <Button variant="action" onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" /> New exam
           </Button>
@@ -99,29 +108,47 @@ export function ExamsHub({
       </nav>
 
       <div className="mt-5">
-        {active === "active" && (
-          <ExamCardsList
-            branchId={branchId}
-            statuses={["planned", "in_progress", "marks_entry"]}
-            canManage={canManage}
+        {active !== "subjects" && !classListQuery.isLoading && !hasClasses ? (
+          <SetupGate
+            icon={<GraduationCap className="size-7" />}
+            title="Add classes first"
+            description="Exams attach to classes. Set up your branch's classes (and their subject assignments) before scheduling an exam."
+            primaryCta={{
+              label: "Set up classes",
+              href: `/b/${branchId}/settings/classes`,
+            }}
+            secondaryCta={{
+              label: "Manage subjects",
+              href: `/b/${branchId}/exams?tab=subjects`,
+            }}
           />
-        )}
-        {active === "published" && (
-          <ExamCardsList
-            branchId={branchId}
-            statuses={["published"]}
-            canManage={canManage}
-          />
-        )}
-        {active === "archived" && (
-          <ExamCardsList
-            branchId={branchId}
-            statuses={["archived"]}
-            canManage={canManage}
-          />
-        )}
-        {active === "subjects" && (
-          <SubjectsManager branchId={branchId} canManage={canManage} />
+        ) : (
+          <>
+            {active === "active" && (
+              <ExamCardsList
+                branchId={branchId}
+                statuses={["planned", "in_progress", "marks_entry"]}
+                canManage={canManage}
+              />
+            )}
+            {active === "published" && (
+              <ExamCardsList
+                branchId={branchId}
+                statuses={["published"]}
+                canManage={canManage}
+              />
+            )}
+            {active === "archived" && (
+              <ExamCardsList
+                branchId={branchId}
+                statuses={["archived"]}
+                canManage={canManage}
+              />
+            )}
+            {active === "subjects" && (
+              <SubjectsManager branchId={branchId} canManage={canManage} />
+            )}
+          </>
         )}
       </div>
 

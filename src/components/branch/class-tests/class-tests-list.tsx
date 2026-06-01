@@ -35,6 +35,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { GraduationCap } from "lucide-react";
+import { SetupGate } from "@/components/branch/common/setup-gate";
 
 function monthInputToDate(v: string | undefined): Date | null {
   if (!v) return null;
@@ -105,6 +107,11 @@ export function ClassTestsList({
 
   const rows = listQ.data ?? [];
 
+  // Setup gate: tests attach to a class. Same query the filter dropdown
+  // already runs, so no parallel check.
+  const hasClasses = (classOptions?.length ?? 0) > 0;
+  const classesLoaded = !classesQ.isLoading;
+
   return (
     <div>
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -117,7 +124,7 @@ export function ClassTestsList({
             per class with optional SMS to parents.
           </p>
         </div>
-        {canManage && (
+        {canManage && hasClasses && (
           <Button variant="action" asChild>
             <Link href={`/b/${branchId}/tests/new`}>
               <Plus className="size-4" /> New test
@@ -126,6 +133,20 @@ export function ClassTestsList({
         )}
       </header>
 
+      {classesLoaded && !hasClasses ? (
+        <div className="mt-5">
+          <SetupGate
+            icon={<GraduationCap className="size-7" />}
+            title="Add classes first"
+            description="Class tests are recorded per class. Set up your branch's classes before scheduling a test."
+            primaryCta={{
+              label: "Set up classes",
+              href: `/b/${branchId}/settings/classes`,
+            }}
+          />
+        </div>
+      ) : (
+        <>
       <section className="mt-5 grid gap-3 rounded-xl border border-border-soft bg-card p-4 md:grid-cols-4">
         <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
           Class
@@ -339,6 +360,8 @@ export function ClassTestsList({
           </>
         )}
       </section>
+        </>
+      )}
 
       <AlertDialog
         open={!!toDelete}

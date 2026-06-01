@@ -12,6 +12,7 @@ import {
   Printer,
   Check,
   AlertCircle,
+  Users,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { formatPKR } from "@/lib/format";
@@ -19,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SetupGate } from "@/components/branch/common/setup-gate";
 
 function currentMonth(): string {
   const d = new Date();
@@ -94,6 +96,26 @@ export function PayrollRunSection({
   const totals = summaryQuery.data;
   const allStaff = structuresQuery.data ?? [];
   const staffWithoutStructure = allStaff.filter((r) => !r.structure);
+
+  // Setup gate: nothing to run if there's no staff at all in the
+  // branch. (Staff exist but unconfigured structures keeps falling
+  // through to the existing yellow banner below.) Reuses
+  // salary.structureList — same query already used to populate the
+  // register and the structure list — so no parallel check.
+  const structuresLoaded = !structuresQuery.isLoading;
+  if (structuresLoaded && allStaff.length === 0) {
+    return (
+      <SetupGate
+        icon={<Users className="size-7" />}
+        title="Add staff and configure salaries first"
+        description="Payroll generates one payslip per staff member each month. Add staff to this branch (then set their salary structures) before running payroll."
+        primaryCta={{
+          label: "Add staff",
+          href: `/b/${branchId}/staff`,
+        }}
+      />
+    );
+  }
 
   return (
     <section className="rounded-2xl border border-border-soft bg-card">

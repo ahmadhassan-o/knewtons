@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 import { formatPKR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SetupGate } from "@/components/branch/common/setup-gate";
+import { Wallet } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -172,6 +174,13 @@ export function VouchersTab({
   const selectedClass = allClasses.find((c) => c.id === classId);
   const sections = selectedClass?.sections ?? [];
 
+  // Setup gate: voucher list + Generate flow are useless without at
+  // least one fee structure on the books. Reuse the same procedure the
+  // Setup tab queries — no parallel check.
+  const feeStructureQuery = trpc.feeStructure.listForBranch.useQuery({ branchId });
+  const feeStructuresLoaded = !feeStructureQuery.isLoading;
+  const hasFeeStructure = (feeStructureQuery.data?.rows.length ?? 0) > 0;
+
   // The "unpaid only" pseudo-status maps to issued + partially_paid +
   // overdue at the API boundary; everything else passes through as a
   // single status value (or undefined for "all").
@@ -209,6 +218,20 @@ export function VouchersTab({
     !!classId ||
     !!sectionId ||
     !!search;
+
+  if (feeStructuresLoaded && !hasFeeStructure) {
+    return (
+      <SetupGate
+        icon={<Wallet className="size-7" />}
+        title="Set up a fee structure first"
+        description="Vouchers are generated from the per-class fee structure (tuition, transport, exam fees, etc). Define at least one fee category and structure before issuing vouchers."
+        primaryCta={{
+          label: "Set up fees",
+          href: `/b/${branchId}/fees?tab=setup`,
+        }}
+      />
+    );
+  }
 
   return (
     <>
